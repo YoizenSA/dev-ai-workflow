@@ -673,6 +673,15 @@ func installPluginsForAgents(agents []agent.Agent, dryRun bool, installMCP, inst
 		}
 
 		configPath, ok := agentSettingsPaths[a.Name]
+		if a.Name == "claude-code" {
+			// MCP servers live in ~/.claude.json; settings.json has no
+			// mcpServers field. Resolve before the empty check so the gate
+			// tests the file the entries actually go to.
+			configPath = plugins.MCPConfigPath(a.Name, configPath)
+			if _, err := os.Stat(configPath); err != nil {
+				configPath = ""
+			}
+		}
 		if !ok || configPath == "" {
 			fmt.Printf("  [%s] No config path found, skipping plugins\n", a.Name)
 			continue
@@ -756,6 +765,15 @@ func installPluginsForAgents(agents []agent.Agent, dryRun bool, installMCP, inst
 	// Delete the standalone ADO plugin config older ywai installs wrote next to
 	// opencode.json (~/.config/opencode/ado-plugin.json). Runs once, not per-agent.
 	if !dryRun {
+		// Older ywai wrote MCP entries into ~/.claude/settings.json, which
+		// Claude Code ignores. Every write now goes to ~/.claude.json; drop
+		// the stale copies so only one entry per server remains.
+		if removed, err := plugins.RemoveYwaiMCPsFromClaudeSettings(); err != nil {
+			fmt.Printf("  Warning: failed to clean stale Claude MCP entries: %v\n", err)
+		} else if len(removed) > 0 {
+			fmt.Printf("  ✓ Removed stale MCP entr(ies) from ~/.claude/settings.json: %s\n", strings.Join(removed, ", "))
+		}
+
 		if err := plugins.RemoveAdoPluginConfigFile(); err != nil {
 			fmt.Printf("  Warning: failed to remove ADO plugin config file: %v\n", err)
 		}

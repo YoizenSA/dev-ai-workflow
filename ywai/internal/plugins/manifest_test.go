@@ -169,7 +169,9 @@ func TestRunManifest_FlagAndAgentGating(t *testing.T) {
 // Dispatch must really run the executor for a catalog MCP: one manifest entry
 // in, a chrome-devtools entry in the agent config out.
 func TestRunManifest_DispatchesToExecutor(t *testing.T) {
-	configPath := filepath.Join(t.TempDir(), "claude.json")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	configPath := filepath.Join(home, ".claude.json")
 	seedConfig(t, configPath, `{"mcpServers":{}}`)
 	mf := Manifest{Install: []ManifestEntry{{ID: "chrome-devtools"}}}
 

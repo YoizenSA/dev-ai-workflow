@@ -36,6 +36,48 @@ func TestWriteTrailMCPEntry_OpenCodeShape(t *testing.T) {
 	assertOpenCodeTrailShape(t, path)
 }
 
+// Claude Code reads user-scope MCP servers from ~/.claude.json. The caller
+// resolves the agent's settings path, so the writer must redirect it.
+func TestWriteTrailMCPEntry_ClaudeCodeWritesClaudeJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settings := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"model":"opus"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writeTrailMCPEntry(settings, "claude-code", []string{"trail", "mcp"}); err != nil {
+		t.Fatalf("writeTrailMCPEntry: %v", err)
+	}
+
+	root, err := config.ReadJSONC(filepath.Join(home, ".claude.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers, _ := root["mcpServers"].(map[string]any)
+	got, _ := servers["trail"].(map[string]any)
+	if got["command"] != "trail" {
+		t.Fatalf("trail entry missing from ~/.claude.json: %#v", root)
+	}
+	if _, hasArgs := got["args"]; !hasArgs {
+		t.Errorf("claude shape needs args: %#v", got)
+	}
+
+	settingsRoot, err := config.ReadJSONC(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := settingsRoot["mcpServers"]; ok {
+		t.Error("trail was written into settings.json")
+	}
+}
+
 func TestWriteTrailMCPEntry_FlattensServersAndKeepsSiblings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.json")
 	legacy := `{"mcp":{"timeout":15000,"context7":{"type":"remote","url":"https://x"},"trail":{"command":"trail","args":["mcp"]}}}`
@@ -224,11 +266,15 @@ func TestMigrateGraftMCPEntry_OpenCodeRewritesToTrail(t *testing.T) {
 
 func TestMigrateGraftMCPEntry_ClaudeRewritesToTrail(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	path := filepath.Join(t.TempDir(), "settings.json")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, ".claude.json")
 	if err := os.WriteFile(path, []byte(`{"mcpServers":{"graft":{"command":"graft","args":["mcp"]}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := migrateGraftMCPEntry(path, "claude-code")
+	// The caller resolves the agent's settings path; migration must read and
+	// write the file Claude Code actually uses.
+	changed, err := migrateGraftMCPEntry(filepath.Join(home, ".claude", "settings.json"), "claude-code")
 	if err != nil || !changed {
 		t.Fatalf("migrate = %v, %v", changed, err)
 	}

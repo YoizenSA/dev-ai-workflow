@@ -544,6 +544,20 @@ func buildUninstallPlan(agents []agent.Agent, purge, discardSessions bool) []rem
 		}
 	}
 
+	// Older ywai wrote MCP entries into ~/.claude/settings.json, which Claude
+	// Code ignores. They are inert but stale; uninstall is the last chance to
+	// take them out. One step, independent of the agent loop.
+	if ids := plugins.YwaiMCPsInClaudeSettings(); len(ids) > 0 {
+		plan = append(plan, removal{
+			kind:  kindConfigRef,
+			label: fmt.Sprintf("[claude-code] stale MCP entr(ies) %s in ~/.claude/settings.json", strings.Join(ids, ", ")),
+			apply: func() error {
+				_, err := plugins.RemoveYwaiMCPsFromClaudeSettings()
+				return err
+			},
+		})
+	}
+
 	// The canonical dir and the legacy host dirs are shared state, not owned
 	// by one agent: with --agent they would otherwise be skipped, and legacy
 	// copies from pre-canonical installs live outside every current SkillsDir.
@@ -1160,6 +1174,7 @@ func installsAgentsAsJSONKeys(agentName string) bool {
 // retiredMCPsIn reports which retired ywai MCP servers a config still lists, so
 // the plan can name them before anything is deleted.
 func retiredMCPsIn(configPath, agentName string) []string {
+	configPath = plugins.MCPConfigPath(agentName, configPath)
 	root, err := config.ReadJSONC(configPath)
 	if err != nil {
 		return nil

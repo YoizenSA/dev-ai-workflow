@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -39,7 +40,10 @@ func TestRemoveRetiredMCPs(t *testing.T) {
 	})
 
 	t.Run("claude_code_removes_entry", func(t *testing.T) {
-		path := writeAgentConfig(t, "claude_desktop_config.json", map[string]any{
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		path := filepath.Join(home, ".claude.json")
+		writeJSON(t, path, map[string]any{
 			"mcpServers": map[string]any{
 				"ywai-kanban": map[string]any{
 					"command": "ywai",
@@ -47,7 +51,9 @@ func TestRemoveRetiredMCPs(t *testing.T) {
 				},
 			},
 		})
-		if _, err := RemoveRetiredMCPs(path, "claude-code"); err != nil {
+		// The caller resolves the agent's settings path; the cleanup must
+		// still read the file Claude Code actually uses.
+		if _, err := RemoveRetiredMCPs(filepath.Join(home, ".claude", "settings.json"), "claude-code"); err != nil {
 			t.Fatalf("RemoveRetiredMCPs() error = %v", err)
 		}
 		root := readConfigRoot(t, path)
@@ -103,12 +109,15 @@ func TestRemoveVisionMCP(t *testing.T) {
 	})
 
 	t.Run("claude_code_removes_entry", func(t *testing.T) {
-		path := writeAgentConfig(t, "claude_desktop_config.json", map[string]any{
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		path := filepath.Join(home, ".claude.json")
+		writeJSON(t, path, map[string]any{
 			"mcpServers": map[string]any{
 				"mcp-vision": map[string]any{"command": "mcp-vision"},
 			},
 		})
-		if err := RemoveVisionMCP(path, "claude-code"); err != nil {
+		if err := RemoveVisionMCP(filepath.Join(home, ".claude", "settings.json"), "claude-code"); err != nil {
 			t.Fatalf("RemoveVisionMCP() error = %v", err)
 		}
 		root := readConfigRoot(t, path)
@@ -117,6 +126,175 @@ func TestRemoveVisionMCP(t *testing.T) {
 			t.Fatalf("mcp-vision still present: %v", mcp["mcp-vision"])
 		}
 	})
+}
+
+// Claude Code reads user-scope MCP servers from ~/.claude.json. The settings
+// file has no mcpServers field in its schema, so an entry written there is
+// silently ignored. Every MCP write must resolve to the Claude JSON file.
+func TestMCPConfigPath_ClaudeCodeUsesClaudeJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settings := filepath.Join(home, ".claude", "settings.json")
+
+	got := MCPConfigPath("claude-code", settings)
+
+	want := filepath.Join(home, ".claude.json")
+	if got != want {
+		t.Fatalf("MCPConfigPath(claude-code) = %q, want %q", got, want)
+	}
+}
+
+func TestMCPConfigPath_OtherHostsKeepTheirPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opencode.json")
+	for _, name := range []string{"opencode", "pi", "omp"} {
+		if got := MCPConfigPath(name, path); got != path {
+			t.Errorf("MCPConfigPath(%s) = %q, want %q", name, got, path)
+		}
+	}
+}
+
+// Older ywai wrote trail, chrome-devtools and grafana into settings.json.
+// Claude Code ignores them there, and leaving them behind keeps a second,
+// stale copy of each server. Cleanup must remove only the ids ywai owns.
+func TestRemoveYwaiMCPsFromClaudeSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settings := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSON(t, settings, map[string]any{
+		"mcpServers": map[string]any{
+			"trail":           map[string]any{"command": "trail", "args": []any{"mcp"}},
+			"chrome-devtools": map[string]any{"command": "npx"},
+			"grafana":         map[string]any{"type": "http", "url": "https://grafana.example/mcp"},
+			"my-server":       map[string]any{"command": "mine"},
+		},
+		"model": "opus",
+	})
+
+	removed, err := RemoveYwaiMCPsFromClaudeSettings()
+	if err != nil {
+		t.Fatalf("RemoveYwaiMCPsFromClaudeSettings: %v", err)
+	}
+	if len(removed) != 3 {
+		t.Fatalf("removed = %v, want trail, chrome-devtools, grafana", removed)
+	}
+
+	root := readConfigRoot(t, settings)
+	servers, _ := root["mcpServers"].(map[string]any)
+	if _, ok := servers["trail"]; ok {
+		t.Error("trail survived in settings.json")
+	}
+	if _, ok := servers["chrome-devtools"]; ok {
+		t.Error("chrome-devtools survived in settings.json")
+	}
+	if _, ok := servers["grafana"]; ok {
+		t.Error("grafana survived in settings.json")
+	}
+	if _, ok := servers["my-server"]; !ok {
+		t.Error("a server ywai does not own must survive")
+	}
+	if root["model"] != "opus" {
+		t.Error("unrelated settings must survive")
+	}
+
+	// Idempotent: a second pass removes nothing and does not rewrite the file.
+	before, _ := os.ReadFile(settings)
+	removed, err = RemoveYwaiMCPsFromClaudeSettings()
+	if err != nil || len(removed) != 0 {
+		t.Fatalf("second run = %v, %v; want none, nil", removed, err)
+	}
+	after, _ := os.ReadFile(settings)
+	if string(before) != string(after) {
+		t.Error("second run rewrote settings.json")
+	}
+}
+
+// Every MCP write for claude-code must land in ~/.claude.json even when the
+// caller resolved ~/.claude/settings.json for the agent. An entry written to
+// settings.json is invisible to Claude Code.
+func TestInstallCatalogMCP_ClaudeCodeWritesClaudeJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settings := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSON(t, settings, map[string]any{"model": "opus"})
+	writeJSON(t, filepath.Join(home, ".claude.json"), map[string]any{})
+
+	if err := installCatalogMCP(settings, "claude-code", "trail", nil); err != nil {
+		t.Fatalf("installCatalogMCP: %v", err)
+	}
+
+	root := readConfigRoot(t, filepath.Join(home, ".claude.json"))
+	servers, _ := root["mcpServers"].(map[string]any)
+	if _, ok := servers["trail"]; !ok {
+		t.Fatalf("trail missing from ~/.claude.json: %#v", root)
+	}
+
+	settingsRoot := readConfigRoot(t, settings)
+	if _, ok := settingsRoot["mcpServers"]; ok {
+		t.Error("install wrote mcpServers into settings.json")
+	}
+}
+
+// Retired-server cleanup has to read the same file the entries were written
+// to, or an upgrade leaves the dead server advertised forever.
+func TestRemoveRetiredMCPs_ClaudeCodeReadsClaudeJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settings := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSON(t, settings, map[string]any{"model": "opus"})
+	writeJSON(t, filepath.Join(home, ".claude.json"), map[string]any{
+		"mcpServers": map[string]any{
+			"ywai-kanban": map[string]any{"command": "ywai"},
+			"context7":    map[string]any{"type": "http", "url": "https://mcp.context7.com/mcp"},
+		},
+	})
+
+	removed, err := RemoveRetiredMCPs(settings, "claude-code")
+	if err != nil {
+		t.Fatalf("RemoveRetiredMCPs: %v", err)
+	}
+	if len(removed) != 1 || removed[0] != "ywai-kanban" {
+		t.Fatalf("removed = %v, want [ywai-kanban]", removed)
+	}
+
+	root := readConfigRoot(t, filepath.Join(home, ".claude.json"))
+	servers, _ := root["mcpServers"].(map[string]any)
+	if _, ok := servers["ywai-kanban"]; ok {
+		t.Error("ywai-kanban survived in ~/.claude.json")
+	}
+	if _, ok := servers["context7"]; !ok {
+		t.Error("context7 must survive")
+	}
+}
+
+func TestRemoveYwaiMCPsFromClaudeSettings_DropsEmptySection(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settings := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSON(t, settings, map[string]any{
+		"mcpServers": map[string]any{
+			"trail": map[string]any{"command": "trail"},
+		},
+	})
+
+	if _, err := RemoveYwaiMCPsFromClaudeSettings(); err != nil {
+		t.Fatalf("RemoveYwaiMCPsFromClaudeSettings: %v", err)
+	}
+	root := readConfigRoot(t, settings)
+	if _, ok := root["mcpServers"]; ok {
+		t.Error("empty mcpServers must be removed from settings.json")
+	}
 }
 
 // ─── helpers ───────────────────────────────────────────────────────────────

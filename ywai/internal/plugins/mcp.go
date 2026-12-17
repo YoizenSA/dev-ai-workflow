@@ -2,10 +2,119 @@ package plugins
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 	mcppkg "github.com/Yoizen/dev-ai-workflow/ywai/internal/mcp"
 )
+
+// MCPConfigPath returns the file that stores this agent's MCP servers.
+// Claude Code reads user-scope servers from ~/.claude.json; its settings.json
+// has no mcpServers field in the schema, so an entry written there is silently
+// ignored. Every other host keeps the path the caller resolved.
+func MCPConfigPath(agentName, configPath string) string {
+	if agentName != "claude-code" {
+		return configPath
+	}
+	if p, err := mcppkg.EntryTargetPath("claude-code"); err == nil && p != "" {
+		return p
+	}
+	return configPath
+}
+
+// ywaiClaudeMCPIDs lists the MCP ids ywai can write into an agent config.
+// Cleanup removes only these; an unknown entry belongs to the user or another
+// tool.
+func ywaiClaudeMCPIDs() []string {
+	ids := []string{"engram", "trail", "mcp-vision"}
+	for _, e := range embeddedDefaults() {
+		if e.Kind != KindMCP {
+			continue
+		}
+		id := e.Catalog
+		if id == "" {
+			id = e.ID
+		}
+		ids = append(ids, id)
+	}
+	return append(ids, config.RetiredMCPServers...)
+}
+
+// claudeSettingsPath is where older ywai wrote Claude Code MCP entries.
+func claudeSettingsPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude", "settings.json"), nil
+}
+
+// YwaiMCPsInClaudeSettings reports the ywai-owned MCP ids still present in
+// ~/.claude/settings.json. Read-only: the uninstall plan uses it to decide
+// whether the stale entries are worth a removal step.
+func YwaiMCPsInClaudeSettings() []string {
+	path, err := claudeSettingsPath()
+	if err != nil {
+		return nil
+	}
+	root, err := config.ReadJSONC(path)
+	if err != nil {
+		return nil
+	}
+	servers, _ := root["mcpServers"].(map[string]any)
+	var found []string
+	for _, id := range ywaiClaudeMCPIDs() {
+		if _, ok := servers[id]; ok {
+			found = append(found, id)
+		}
+	}
+	return found
+}
+
+// RemoveYwaiMCPsFromClaudeSettings deletes the MCP entries older ywai wrote to
+// ~/.claude/settings.json. Claude Code ignores that section, and leaving it
+// behind keeps a second, stale copy of every server. Only ywai-owned ids are
+// removed; unrelated settings and servers survive untouched.
+func RemoveYwaiMCPsFromClaudeSettings() ([]string, error) {
+	path, err := claudeSettingsPath()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(path); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	root, err := config.ReadJSONC(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	servers, _ := root["mcpServers"].(map[string]any)
+	if len(servers) == 0 {
+		return nil, nil
+	}
+	var removed []string
+	for _, id := range ywaiClaudeMCPIDs() {
+		if _, ok := servers[id]; ok {
+			delete(servers, id)
+			removed = append(removed, id)
+		}
+	}
+	if len(removed) == 0 {
+		return nil, nil
+	}
+	if len(servers) == 0 {
+		delete(root, "mcpServers")
+	} else {
+		root["mcpServers"] = servers
+	}
+	if err := config.WriteJSONC(path, root); err != nil {
+		return nil, fmt.Errorf("write %s: %w", path, err)
+	}
+	return removed, nil
+}
 
 // mcpConfigKey returns the top-level key for MCP servers based on agent format.
 func mcpConfigKey(agentName string) string {
@@ -21,6 +130,7 @@ func mcpConfigKey(agentName string) string {
 // agent's config, preserving sibling MCP entries and unrelated top-level keys.
 // It reports which ids it removed so callers can tell the user what changed.
 func RemoveRetiredMCPs(configPath, agentName string) ([]string, error) {
+	configPath = MCPConfigPath(agentName, configPath)
 	root, err := config.ReadJSONC(configPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %s: %w", configPath, err)
@@ -70,6 +180,7 @@ func RemoveRetiredMCPs(configPath, agentName string) ([]string, error) {
 // carry a per-format transport. An existing entry always wins: a user's own
 // settings are never overwritten by a re-install.
 func installMCPEntry(configPath, agentName, id string, buildEntry func(configKey string) map[string]any) error {
+	configPath = MCPConfigPath(agentName, configPath)
 	root, err := config.ReadJSONC(configPath)
 	if err != nil {
 		return fmt.Errorf("failed to read %s: %w", configPath, err)
@@ -205,6 +316,7 @@ func InstallMicrosoftLearnMCP(configPath, agentName string) error {
 // agent's config. Vision for text-only models is handled by the vision-bridge
 // OpenCode plugin, not an MCP server.
 func RemoveVisionMCP(configPath, agentName string) error {
+	configPath = MCPConfigPath(agentName, configPath)
 	root, err := config.ReadJSONC(configPath)
 	if err != nil {
 		return fmt.Errorf("failed to read %s: %w", configPath, err)

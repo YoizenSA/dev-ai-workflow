@@ -73,12 +73,14 @@ func TestInstallChromeDevToolsMCP_OpenCodeV2(t *testing.T) {
 	}
 }
 
-// Claude Code / pi split argv into command + args.
+// Claude Code / pi split argv into command + args, and Claude Code stores
+// user-scope MCP servers in ~/.claude.json, not settings.json.
 func TestInstallChromeDevToolsMCP_ClaudeFormat(t *testing.T) {
-	dir := t.TempDir()
-	path := writeCfg(t, dir, "claude.json", `{"mcpServers":{}}`)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := writeCfg(t, home, ".claude.json", `{"mcpServers":{}}`)
 
-	if err := InstallChromeDevToolsMCP(path, "claude-code"); err != nil {
+	if err := InstallChromeDevToolsMCP(filepath.Join(home, ".claude", "settings.json"), "claude-code"); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 	servers, _ := readCfg(t, path)["mcpServers"].(map[string]any)

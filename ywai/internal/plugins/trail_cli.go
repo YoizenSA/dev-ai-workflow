@@ -134,6 +134,8 @@ func WireTrailMCP() error {
 		default:
 			continue
 		}
+		// MCP servers for claude-code live in ~/.claude.json, not settings.json.
+		configPath = MCPConfigPath(name, configPath)
 		if configPath == "" {
 			continue
 		}
@@ -266,6 +268,7 @@ func MigrateGraftMCP() []string {
 		default:
 			continue
 		}
+		configPath = MCPConfigPath(name, configPath)
 		if configPath == "" {
 			continue
 		}
@@ -285,6 +288,7 @@ func MigrateGraftMCP() []string {
 // migrateGraftMCPEntry replaces a `graft` entry with `trail mcp`; reports
 // whether anything changed.
 func migrateGraftMCPEntry(configPath, agentName string) (bool, error) {
+	configPath = MCPConfigPath(agentName, configPath)
 	root, err := config.ReadJSONC(configPath)
 	if err != nil {
 		return false, err
@@ -308,6 +312,7 @@ func migrateGraftMCPEntry(configPath, agentName string) (bool, error) {
 // type+command-array; Claude/pi use command+args. Always overwrites so a
 // previous Claude-shaped write cannot leave OpenCode unable to boot.
 func writeTrailMCPEntry(configPath, agentName string, command []string) error {
+	configPath = MCPConfigPath(agentName, configPath)
 	root, err := config.ReadJSONC(configPath)
 	if err != nil {
 		return err
