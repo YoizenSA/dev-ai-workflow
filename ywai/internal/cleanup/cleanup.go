@@ -65,6 +65,12 @@ func Run(opts Options) []string {
 	c.cleanSkillRegistry(opts.Home, opts.Repo)
 	c.cleanRetiredConfigArtifacts(ocDir)
 	c.cleanRetiredAgents(opts.Home)
+	c.cleanRetiredRoleAgents(opts.Home)
+	c.cleanWorkflows(opts.Home)
+	c.cleanRetiredPlugins(opts.Home, ocDir)
+	c.cleanDefaultAgent(ocDir)
+	c.cleanAgentsMd(opts.Home)
+	c.cleanConfigMigration(opts.Home)
 	c.cleanVSCodePrompts(opts.Home)
 	c.cleanLegacyPlugins(ocDir)
 	c.cleanQuota(ocDir)
@@ -174,10 +180,9 @@ func (c *collector) cleanVSCodePrompts(home string) {
 	}
 }
 
-// --- skill registry + .atl -------------------------------------------------
-
-func (c *collector) cleanSkillRegistry(home, repo string) {
-	roots := []string{
+// skillRoots returns every agent skills directory ywai seeded extra skills to.
+func skillRoots(home string) []string {
+	return []string{
 		filepath.Join(home, ".claude", "skills"),
 		filepath.Join(home, ".agents", "skills"),
 		filepath.Join(home, ".config", "agents", "skills"),
@@ -191,7 +196,12 @@ func (c *collector) cleanSkillRegistry(home, repo string) {
 		filepath.Join(home, ".copilot", "skills"),
 		filepath.Join(home, ".codeium", "windsurf", "skills"),
 	}
-	for _, root := range roots {
+}
+
+// --- skill registry + .atl -------------------------------------------------
+
+func (c *collector) cleanSkillRegistry(home, repo string) {
+	for _, root := range skillRoots(home) {
 		c.removePath(filepath.Join(root, "skill-registry"), "pre-v2 skill registry")
 		c.removePath(filepath.Join(root, ".atl"), "skill-registry index")
 	}

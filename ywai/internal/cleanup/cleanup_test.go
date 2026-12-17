@@ -144,11 +144,10 @@ func TestCleanApplyRemovesRetiredAndKeepsLive(t *testing.T) {
 		t.Error("backup content changed")
 	}
 
-	// opencode.json: quota + ponytail gone, live entry and other keys kept.
+	// opencode.json: quota + ponytail + retired ywai plugins gone; unrelated keys kept.
 	root := readJSON(t, filepath.Join(oc, "opencode.json"))
-	plugins, _ := root["plugins"].([]any)
-	if len(plugins) != 1 || plugins[0] != "background-agents.js" {
-		t.Errorf("plugins = %v, want [background-agents.js]", plugins)
+	if _, ok := root["plugins"]; ok {
+		t.Errorf("plugins = %v, want key dropped (all entries retired)", root["plugins"])
 	}
 	if _, ok := root["plugin"]; ok {
 		t.Error("empty legacy 'plugin' key should be dropped")
@@ -157,11 +156,10 @@ func TestCleanApplyRemovesRetiredAndKeepsLive(t *testing.T) {
 		t.Error("unrelated keys must survive")
 	}
 
-	// cli.json: statusline entry gone, advisor kept.
+	// cli.json: statusline entry gone, retired advisor gone -> key dropped.
 	cli := readJSON(t, filepath.Join(oc, "cli.json"))
-	cliPlugins, _ := cli["plugins"].([]any)
-	if len(cliPlugins) != 1 || cliPlugins[0] != "advisor.js" {
-		t.Errorf("cli.json plugins = %v, want [advisor.js]", cliPlugins)
+	if _, ok := cli["plugins"]; ok {
+		t.Errorf("cli.json plugins = %v, want key dropped (all entries retired)", cli["plugins"])
 	}
 
 	// settings.json: retired hook gone, unrelated hook kept.
