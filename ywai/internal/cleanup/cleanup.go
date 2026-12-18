@@ -80,6 +80,7 @@ func Run(opts Options) []string {
 	c.cleanSubagentStatusline(ocDir)
 	c.cleanRetiredHooks(filepath.Join(opts.Home, ".claude", "settings.json"))
 	c.cleanCodegraph(opts.Repo)
+	c.cleanLegacyControlServer(opts.Home)
 	return c.actions
 }
 
