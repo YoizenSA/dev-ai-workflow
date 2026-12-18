@@ -433,11 +433,13 @@ async function loadSkills() {
   const d = await api('GET', '/api/skills/surface');
   const chips = $('skills'), dups = $('dups'); chips.textContent = ''; dups.textContent = '';
   if (d.error) { $('skillsum').textContent = 'We could not read your skills.'; step(3, false, 'Needs attention'); return; }
-  const list = d.skills || [], flagged = list.filter(s => s.entries.length > 1);
+  // A host link to another listed copy (how Claude reads ~/.agents/skills) is the same skill, not a copy.
+  const copies = s => { const paths = new Set(s.entries.map(e => e.path)); return s.entries.filter(e => !e.symlink || !paths.has(e.symlink)).length; };
+  const list = (d.skills || []).filter(s => !s.name.startsWith('.')), flagged = list.filter(s => s.status === 'duplicate' || s.status === 'shadowed');
   $('skillsum').textContent = list.length + ' skills installed.' + (flagged.length ? ' ' + flagged.length + ' have more than one copy, which can confuse your assistant. Open "Advanced" below to clean them up.' : '');
-  for (const s of list) chips.append(el('span', {className:'chip', textContent: s.name + (s.entries.length > 1 ? ' (' + s.entries.length + ' copies)' : '')}));
+  for (const s of list) chips.append(el('span', {className:'chip', textContent: s.name + (copies(s) > 1 ? ' (' + copies(s) + ' copies)' : '')}));
   for (const s of flagged) {
-    const box = el('div', {className:'box'}, el('b', {textContent: s.name + ' has ' + s.entries.length + ' copies'}));
+    const box = el('div', {className:'box'}, el('b', {textContent: s.name + ' has ' + copies(s) + ' copies'}));
     for (const e of s.entries) {
       const btn = el('button', {type:'button', className:'ghost', textContent:'Remove this copy'});
       btn.setAttribute('aria-label', 'Remove copy of ' + s.name + ' at ' + e.path);
