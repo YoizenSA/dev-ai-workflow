@@ -1,5 +1,11 @@
 package mcp
 
+import (
+	"fmt"
+	"net/http"
+	"time"
+)
+
 // catalog.go — the canonical list of MCP servers ywai knows how to install.
 //
 // Each CatalogEntry pins what the install UI needs to render a row and
@@ -40,6 +46,10 @@ type CatalogEntry struct {
 	// catalog ships no URL and the install UI must collect one. Installing
 	// without it would write an entry that can never connect.
 	URLRequired bool
+
+	// Source is "tokenbank" for entries served by TokenBank at runtime
+	// (internal servers kept out of this public repo); empty for catalog.
+	Source string
 
 	// DefaultDisabled: OpenCode v2 treats a missing enabled flag as on.
 	// Set this so install writes enabled:false instead of omitting it.
@@ -271,5 +281,31 @@ func CatalogByID(id string) (CatalogEntry, bool) {
 			return e, true
 		}
 	}
+	for _, e := range remoteEntries {
+		if e.ID == id {
+			return e, true
+		}
+	}
 	return CatalogEntry{}, false
+}
+
+// remoteEntries are servers fetched from TokenBank; CatalogByID resolves
+// them but Catalog() stays the static, public list.
+var remoteEntries []CatalogEntry
+
+// SetRemoteEntries replaces the TokenBank-served entries.
+func SetRemoteEntries(es []CatalogEntry) { remoteEntries = es }
+
+// RemoteEntries returns the TokenBank-served entries.
+func RemoteEntries() []CatalogEntry { return remoteEntries }
+
+// ProbeRemote checks a remote server answers at all (any HTTP status counts)
+// so an off-VPN install fails with a plain message instead of a dead entry.
+func ProbeRemote(e CatalogEntry) error {
+	resp, err := (&http.Client{Timeout: 4 * time.Second}).Get(e.URL)
+	if err != nil {
+		return fmt.Errorf("Couldn't reach %s. Are you on the VPN?", e.Name)
+	}
+	_ = resp.Body.Close()
+	return nil
 }

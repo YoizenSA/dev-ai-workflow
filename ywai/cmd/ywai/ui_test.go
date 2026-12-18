@@ -272,3 +272,52 @@ func TestUIBrowseStatus(t *testing.T) {
 		t.Fatalf("browse = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Internal MCPs come from TokenBank at runtime (the public repo ships no
+// internal URL): they show up tagged, install like catalog remote entries,
+// and an unreachable one (off VPN) fails with a plain message.
+func TestUIMCPsIncludeTokenBankServers(t *testing.T) {
+	isolateUIHome(t)
+	fakeUIAgents(t)
+	mcpURL := "http://127.0.0.1:1/mcp"
+	tb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/setup/mcps" {
+			w.WriteHeader(200) // stands in for the MCP endpoint itself
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"mcps":[{"id":"internal-x","name":"Internal X","description":"d","type":"remote","url":"` + mcpURL + `","tools":["a"]}]}`))
+	}))
+	defer tb.Close()
+	cfg, _ := config.LoadConfig()
+	cfg.TokenBankURL, cfg.TokenBankAPIKey = tb.URL, "k"
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := uiDo(t, "GET", "/api/mcps", "")
+	var rows []struct {
+		ID     string `json:"id"`
+		Source string `json:"source"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &rows)
+	found := false
+	for _, r := range rows {
+		if r.ID == "internal-x" && r.Source == "tokenbank" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no tokenbank row in %s", rec.Body)
+	}
+
+	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["internal-x"]}`)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "Couldn't reach Internal X. Are you on the VPN?") {
+		t.Fatalf("off-VPN put = %d %s", rec.Code, rec.Body)
+	}
+
+	mcpURL = tb.URL + "/mcp"
+	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["internal-x"]}`)
+	if rec.Code != 200 {
+		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+	}
+}

@@ -465,3 +465,24 @@ func TestCatalog_AllRequiredEnvHaveName(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteEntriesResolveButStayOutOfCatalog(t *testing.T) {
+	SetRemoteEntries([]CatalogEntry{{ID: "internal-x", Name: "X", Type: "remote", URL: "https://x.test/mcp", Source: "tokenbank"}})
+	defer SetRemoteEntries(nil)
+	if e, ok := CatalogByID("internal-x"); !ok || e.Source != "tokenbank" {
+		t.Fatalf("CatalogByID(internal-x) = %+v, %v", e, ok)
+	}
+	if len(Catalog()) != 15 {
+		t.Fatalf("remote entries leaked into Catalog()")
+	}
+	if len(RemoteEntries()) != 1 {
+		t.Fatalf("RemoteEntries() = %v", RemoteEntries())
+	}
+}
+
+func TestProbeRemoteOffVPNMessage(t *testing.T) {
+	err := ProbeRemote(CatalogEntry{Name: "yContext", URL: "http://127.0.0.1:1/mcp"})
+	if err == nil || err.Error() != "Couldn't reach yContext. Are you on the VPN?" {
+		t.Fatalf("err = %v", err)
+	}
+}

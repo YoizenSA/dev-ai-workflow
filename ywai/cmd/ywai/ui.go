@@ -358,7 +358,7 @@ async function loadMcps() {
     const card = el('div', {className:'tool' + (s.selected ? ' on' : '')},
       el('label', {htmlFor:cb.id}, cb, el('span', {},
         el('b', {textContent:s.name}), el('small', {textContent:friendly[s.id] || s.description || ''}),
-        el('span', {className:'id', textContent:(s.tier === 'default' ? 'Recommended · ' : '') + s.id}))));
+        el('span', {className:'id', textContent:(s.tier === 'default' ? 'Recommended · ' : '') + (s.source === 'tokenbank' ? 'from TokenBank · ' : '') + s.id}))));
     s.cb = cb; s.inputs = [];
     if (s.url_required || (s.env || []).length) {
       const f = el('div', {className:'fields', hidden:!s.selected});
@@ -579,6 +579,29 @@ type mcpRow struct {
 	URLRequired bool        `json:"url_required"`
 	URL         string      `json:"url,omitempty"`
 	Env         []mcpEnvRow `json:"env,omitempty"`
+	Source      string      `json:"source,omitempty"`
+}
+
+// loadTokenBankMCPs registers the internal MCP servers TokenBank serves to
+// this key, so CatalogByID resolves them. Failures leave the list empty.
+func loadTokenBankMCPs(cfg *config.UserConfig) {
+	if cfg.TokenBankURL == "" || cfg.TokenBankAPIKey == "" {
+		mcppkg.SetRemoteEntries(nil)
+		return
+	}
+	var es []mcppkg.CatalogEntry
+	for _, m := range tokenbank.FetchMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey) {
+		if m.ID == "" || m.URL == "" {
+			continue
+		}
+		es = append(es, mcppkg.CatalogEntry{ID: m.ID, Name: m.Name, Description: m.Description, Type: "remote", URL: m.URL, Tools: m.Tools, Source: "tokenbank"})
+	}
+	if len(es) == 0 {
+		if os.Getenv("YWAI_DEBUG") != "" {
+			fmt.Fprintln(os.Stderr, "debug: tokenbank served no internal MCP servers (offline or older TokenBank)")
+		}
+	}
+	mcppkg.SetRemoteEntries(es)
 }
 
 // mcpAgentTargets are the agent configs ywai writes MCP entries into; they
@@ -649,6 +672,9 @@ func mcpCatalogRows(cfg *config.UserConfig) []mcpRow {
 		}
 		rows = append(rows, r)
 	}
+	for _, e := range mcppkg.RemoteEntries() {
+		rows = append(rows, mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: "opt-in", Selected: selected[e.ID], Source: e.Source})
+	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return rows
 }
@@ -670,6 +696,7 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
+		loadTokenBankMCPs(cfg)
 		writeJSON(w, http.StatusOK, mcpCatalogRows(cfg))
 	case http.MethodPut, http.MethodPost:
 		var body struct {
@@ -679,6 +706,9 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
 			return
+		}
+		if cfg, err := config.LoadConfig(); err == nil {
+			loadTokenBankMCPs(cfg)
 		}
 		want := map[string]bool{}
 		for _, id := range body.MCP {
@@ -733,6 +763,12 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			if entry.URLRequired && url == "" {
 				writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("%s needs an endpoint URL", id)})
 				return
+			}
+			if entry.Source == "tokenbank" {
+				if err := mcppkg.ProbeRemote(entry); err != nil {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+					return
+				}
 			}
 			if len(creds) == 0 {
 				creds = nil

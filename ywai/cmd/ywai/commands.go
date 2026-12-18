@@ -637,7 +637,18 @@ var mcpAddCmd = &cobra.Command{
 		id := args[0]
 		entry, ok := mcp.CatalogByID(id)
 		if !ok {
+			if cfg, err := config.LoadConfig(); err == nil {
+				loadTokenBankMCPs(cfg)
+				entry, ok = mcp.CatalogByID(id)
+			}
+		}
+		if !ok {
 			return fmt.Errorf("unknown MCP server %q. Run `ywai mcp list` to see available servers", id)
+		}
+		if entry.Source == "tokenbank" {
+			if err := mcp.ProbeRemote(entry); err != nil {
+				return err
+			}
 		}
 		urlFlag, _ := cmd.Flags().GetString("url")
 		envFlags, _ := cmd.Flags().GetStringSlice("env")
