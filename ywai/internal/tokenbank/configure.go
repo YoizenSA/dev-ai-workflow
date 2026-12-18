@@ -547,3 +547,41 @@ func ConfigureAll(baseURL, apiKey string) []error {
 
 	return errors
 }
+
+// OpenCodeProviderID is the provider key ConfigureOpenCode owns in opencode.json.
+const OpenCodeProviderID = "opencode-admin"
+
+// SetOpenCodeDefaultModel writes OpenCode's root `model` as
+// "<OpenCodeProviderID>/<id>". Without force it only replaces an empty value
+// or the one ywai set before (prevID), so a user's own pick survives.
+func SetOpenCodeDefaultModel(id, prevID string, force bool) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil
+	}
+	want := OpenCodeProviderID + "/" + id
+	paths := openCodeConfigPaths()
+	paths[0] = config.FindJSONCPath(filepath.Dir(paths[0]), "opencode")
+	for _, path := range paths {
+		root, err := ReadJSONFile(path)
+		if err != nil {
+			return err
+		}
+		cur, _ := root["model"].(string)
+		cur = strings.TrimSpace(cur)
+		if cur == want {
+			continue
+		}
+		if !force && cur != "" && (prevID == "" || cur != OpenCodeProviderID+"/"+strings.TrimSpace(prevID)) {
+			continue
+		}
+		root["model"] = want
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := config.WriteJSONC(path, root); err != nil {
+			return err
+		}
+	}
+	return nil
+}

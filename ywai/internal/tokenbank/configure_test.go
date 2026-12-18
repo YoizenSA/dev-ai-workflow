@@ -584,3 +584,53 @@ func TestConfigureOpenCode_WritesV2Providers(t *testing.T) {
 		}
 	}
 }
+
+func TestSetOpenCodeDefaultModel(t *testing.T) {
+	isolateOpenCodeConfig(t)
+	path := OpenCodeConfigPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	read := func() any {
+		root, err := ReadJSONFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return root["model"]
+	}
+	write := func(model string) {
+		data, _ := json.Marshal(map[string]any{"model": model, "keep": 1})
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := SetOpenCodeDefaultModel("m1", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got != OpenCodeProviderID+"/m1" {
+		t.Fatalf("empty config: model = %v", got)
+	}
+
+	write("anthropic/mine")
+	_ = SetOpenCodeDefaultModel("m2", "m1", false)
+	if got := read(); got != "anthropic/mine" {
+		t.Fatalf("user's own model clobbered: %v", got)
+	}
+
+	write(OpenCodeProviderID + "/m1")
+	_ = SetOpenCodeDefaultModel("m2", "m1", false)
+	if got := read(); got != OpenCodeProviderID+"/m2" {
+		t.Fatalf("ywai-set model not replaced: %v", got)
+	}
+
+	write("anthropic/mine")
+	_ = SetOpenCodeDefaultModel("m3", "m1", true)
+	if got := read(); got != OpenCodeProviderID+"/m3" {
+		t.Fatalf("forced choice not applied: %v", got)
+	}
+	root, _ := ReadJSONFile(path)
+	if root["keep"] == nil {
+		t.Fatal("other keys lost")
+	}
+}

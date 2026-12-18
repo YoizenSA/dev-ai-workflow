@@ -150,3 +150,18 @@ func TestMCPSelectionEmptyIsExplicit(t *testing.T) {
 		t.Errorf("unset selection = %v, want defaults", got)
 	}
 }
+
+func TestDefaultModelPersists(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	if err := SaveConfig(&UserConfig{DefaultModel: "glm-5"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DefaultModel != "glm-5" {
+		t.Errorf("DefaultModel = %q", cfg.DefaultModel)
+	}
+}

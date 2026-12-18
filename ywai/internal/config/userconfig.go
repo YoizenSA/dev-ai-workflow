@@ -48,6 +48,10 @@ type UserConfig struct {
 	// ANTHROPIC_* env into ~/.claude/settings.json (replacing the Claude
 	// login). Opt-in, off by default; removal restores the previous env.
 	ClaudeCodeTokenBank bool `yaml:"claude_code_tokenbank,omitempty" json:"claude_code_tokenbank,omitempty"`
+
+	// DefaultModel is the TokenBank model id ywai writes as OpenCode's root
+	// `model` (setup/update re-apply it). Empty leaves `model` alone.
+	DefaultModel string `yaml:"default_model,omitempty" json:"default_model,omitempty"`
 }
 
 // userConfigYAML is UserConfig's on-disk shape: MCP is a pointer so a nil
@@ -59,6 +63,7 @@ type userConfigYAML struct {
 	TokenBankAPIKey     string    `yaml:"tokenbank_api_key,omitempty"`
 	VisionModel         string    `yaml:"vision_model,omitempty"`
 	ClaudeCodeTokenBank bool      `yaml:"claude_code_tokenbank,omitempty"`
+	DefaultModel        string    `yaml:"default_model,omitempty"`
 }
 
 // MarshalYAML implements yaml.Marshaler.
@@ -66,6 +71,7 @@ func (c UserConfig) MarshalYAML() (any, error) {
 	out := userConfigYAML{
 		Agents: c.Agents, TokenBankURL: c.TokenBankURL, TokenBankAPIKey: c.TokenBankAPIKey,
 		VisionModel: c.VisionModel, ClaudeCodeTokenBank: c.ClaudeCodeTokenBank,
+		DefaultModel: c.DefaultModel,
 	}
 	if c.MCP != nil {
 		mcp := c.MCP
@@ -83,6 +89,7 @@ func (c *UserConfig) UnmarshalYAML(node *yaml.Node) error {
 	*c = UserConfig{
 		Agents: in.Agents, TokenBankURL: in.TokenBankURL, TokenBankAPIKey: in.TokenBankAPIKey,
 		VisionModel: in.VisionModel, ClaudeCodeTokenBank: in.ClaudeCodeTokenBank,
+		DefaultModel: in.DefaultModel,
 	}
 	if in.MCP != nil {
 		c.MCP = append([]string{}, (*in.MCP)...)
