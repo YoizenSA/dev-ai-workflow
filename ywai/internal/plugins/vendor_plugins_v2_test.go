@@ -46,39 +46,3 @@ func TestInstallVisionBridge_V2UsesAutoDiscovery(t *testing.T) {
 		}
 	}
 }
-
-func TestInstallAdvisor_V2UsesAutoDiscovery(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "opencode.json")
-
-	oldEntry := filepath.Join(dir, ywaiPluginsSubdir, config.AdvisorBundleName)
-	if err := config.WriteJSONC(configPath, map[string]any{
-		"plugins": []any{oldEntry, "keep.js"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	bundleSrc := filepath.Join(t.TempDir(), config.AdvisorBundleName)
-	if err := os.WriteFile(bundleSrc, []byte("export default {}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := installAdvisorWithBundle(configPath, bundleSrc); err != nil {
-		t.Fatalf("installAdvisorWithBundle: %v", err)
-	}
-
-	discovered := filepath.Join(dir, autoDiscoveredPluginsSubdir, config.AdvisorBundleName)
-	if _, err := os.Stat(discovered); err != nil {
-		t.Errorf("bundle not vendored into plugins/ dir: %v", err)
-	}
-
-	root, err := config.ReadJSONC(configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, raw := range pluginArray(root) {
-		if s, ok := raw.(string); ok && strings.Contains(s, config.AdvisorBundleName) {
-			t.Errorf("config still references %s explicitly: %v", config.AdvisorBundleName, raw)
-		}
-	}
-}

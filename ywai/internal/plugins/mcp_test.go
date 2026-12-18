@@ -224,7 +224,7 @@ func TestInstallCatalogMCP_ClaudeCodeWritesClaudeJSON(t *testing.T) {
 	writeJSON(t, settings, map[string]any{"model": "opus"})
 	writeJSON(t, filepath.Join(home, ".claude.json"), map[string]any{})
 
-	if err := installCatalogMCP(settings, "claude-code", "trail", nil); err != nil {
+	if err := InstallCatalogMCP(settings, "claude-code", "trail"); err != nil {
 		t.Fatalf("installCatalogMCP: %v", err)
 	}
 
@@ -321,28 +321,28 @@ func opencodeServers(t *testing.T, root map[string]any) map[string]any {
 // A config still carrying the v1 flat layout (mcp.<id> with "enabled") is
 // migrated on contact: the new server lands nested under mcp.servers and the
 // legacy "enabled" flag is not written back.
-func TestInstallMicrosoftLearnMCP_MigratesFlatSeed(t *testing.T) {
+func TestInstallCatalogMCP_MigratesFlatSeed(t *testing.T) {
 	path := writeAgentConfig(t, "opencode.json", map[string]any{
 		"mcp": map[string]any{
 			"timeout": 30,
-			"context7": map[string]any{
+			"jam": map[string]any{
 				"type": "remote",
-				"url":  "https://mcp.context7.com/mcp",
+				"url":  "https://mcp.jam.dev/mcp",
 			},
 		},
 	})
-	if err := InstallMicrosoftLearnMCP(path, "opencode"); err != nil {
-		t.Fatalf("InstallMicrosoftLearnMCP: %v", err)
+	if err := InstallCatalogMCP(path, "opencode", "context7"); err != nil {
+		t.Fatalf("InstallCatalogMCP: %v", err)
 	}
 	root := readConfigRoot(t, path)
 	servers := opencodeServers(t, root)
-	if _, ok := servers["microsoft-learn"]; !ok {
-		t.Fatal("microsoft-learn missing under mcp.servers")
-	}
 	if _, ok := servers["context7"]; !ok {
-		t.Fatal("context7 missing under mcp")
+		t.Fatal("context7 missing under mcp.servers")
 	}
-	entry := servers["microsoft-learn"].(map[string]any)
+	if _, ok := servers["jam"]; !ok {
+		t.Fatal("jam missing under mcp.servers")
+	}
+	entry := servers["context7"].(map[string]any)
 	if _, hasEnabled := entry["enabled"]; hasEnabled {
 		t.Fatalf("v1 enabled flag must not be written back, got %v", entry)
 	}
@@ -352,7 +352,7 @@ func TestInstallMicrosoftLearnMCP_MigratesFlatSeed(t *testing.T) {
 	}
 }
 
-func TestInstallMicrosoftLearnMCP_StripsLegacyEnabled(t *testing.T) {
+func TestInstallCatalogMCP_StripsLegacyEnabled(t *testing.T) {
 	path := writeAgentConfig(t, "opencode.json", map[string]any{
 		"mcp": map[string]any{
 			"jam": map[string]any{
@@ -362,7 +362,7 @@ func TestInstallMicrosoftLearnMCP_StripsLegacyEnabled(t *testing.T) {
 			},
 		},
 	})
-	if err := InstallMicrosoftLearnMCP(path, "opencode"); err != nil {
+	if err := InstallCatalogMCP(path, "opencode", "context7"); err != nil {
 		t.Fatalf("InstallMicrosoftLearnMCP: %v", err)
 	}
 	root := readConfigRoot(t, path)

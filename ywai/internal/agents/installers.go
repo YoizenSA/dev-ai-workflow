@@ -142,43 +142,10 @@ func InstallPi(agentsDir string, profiles map[string]AgentProfile, overwrite boo
 	return installPiStyleAgents(agentsDir, profiles, overwrite, piToolsString, false)
 }
 
-// InstallOmp writes core agent .md files to ~/.omp/agent/agents/
-// for oh-my-pi. Same markdown shape as Pi (name/description/tools), flat basenames.
-// Other groups are skipped — use OpenCode for those catalogs.
+// InstallOmp writes agent .md files to ~/.omp/agent/agents/ for oh-my-pi.
+// Same markdown shape as Pi (name/description/tools), flat basenames.
 func InstallOmp(agentsDir string, profiles map[string]AgentProfile, overwrite bool) error {
-	return installPiStyleAgents(agentsDir, FilterOmpInstallProfiles(profiles), overwrite, ompToolsString, true)
-}
-
-// FilterOmpInstallProfiles keeps the core group for OMP installs.
-func FilterOmpInstallProfiles(profiles map[string]AgentProfile) map[string]AgentProfile {
-	return filterProfilesByGroups(profiles, map[string]bool{
-		"core": true,
-	}, coreAgentBases())
-}
-
-func coreAgentBases() map[string]bool {
-	return map[string]bool{
-		"orchestrator": true, "ask": true, "dev": true, "qa": true,
-		"advisor": true, "reviewer": true,
-		"devops": true, "finder": true, "planning": true,
-	}
-}
-
-func filterProfilesByGroups(profiles map[string]AgentProfile, groups map[string]bool, emptyGroupBases map[string]bool) map[string]AgentProfile {
-	out := make(map[string]AgentProfile, len(profiles))
-	for name, p := range profiles {
-		base := filepath.Base(name)
-		keep := groups[p.Group]
-		if p.Group == "" && emptyGroupBases[base] {
-			keep = true
-		}
-		if !keep {
-			continue
-		}
-		p.Name = base
-		out[base] = p
-	}
-	return out
+	return installPiStyleAgents(agentsDir, profiles, overwrite, ompToolsString, true)
 }
 
 // installPiStyleAgents is shared by Pi and OMP markdown agent installs.
@@ -258,10 +225,9 @@ func stripFrontmatter(content string) string {
 // InstallOpenCodeMarkdown writes agent profiles as flat .md files to
 // ~/.config/opencode/agents/. opencode derives the agent id from the file's
 // path under the agents dir, so agents are written FLAT at the root using their
-// base name (e.g. "orchestrator.md", not "core/orchestrator.md") to match the
-// flat ids the role-defaults reference. Group membership is preserved via the
-// `group:` frontmatter field, not the directory layout. When overwrite is true,
-// existing files are overwritten.
+// base name (e.g. "reviewer.md"). When overwrite is true, existing files are
+// overwritten; otherwise existing files are left alone, so an agent the user
+// edited survives an update.
 func InstallOpenCodeMarkdown(agentsDir string, profiles map[string]AgentProfile, overwrite bool) error {
 	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
 		return fmt.Errorf("create dir %s: %w", agentsDir, err)
@@ -270,7 +236,7 @@ func InstallOpenCodeMarkdown(agentsDir string, profiles map[string]AgentProfile,
 	installed := 0
 	for name, profile := range profiles {
 		// Always install flat at the root using the base name so opencode
-		// registers the agent under its flat id (e.g. "orchestrator").
+		// registers the agent under its flat id (e.g. "reviewer").
 		targetPath := filepath.Join(agentsDir, filepath.Base(name)+".md")
 
 		if !overwrite {
@@ -294,127 +260,12 @@ func InstallOpenCodeMarkdown(agentsDir string, profiles map[string]AgentProfile,
 	}
 
 	// Drop any grouped/legacy subdirectories: opencode derives the agent id from
-	// the file path, so a nested copy (e.g. core/orchestrator.md) registers as
-	// "core/orchestrator" and shadows the canonical flat "orchestrator" id.
+	// the file path, so a nested copy (e.g. core/reviewer.md) registers as
+	// "core/reviewer" and shadows the canonical flat "reviewer" id.
+	// User-written agent files are never touched.
 	removeLegacyGroupDirs(agentsDir)
-	PruneUnlistedAgents(agentsDir, profiles)
-
-	if err := WriteGroupSidecar(agentsDir, profiles); err != nil {
-		fmt.Printf("  Warning: failed to write group sidecar: %v\n", err)
-	}
 
 	return nil
-}
-
-// GroupSidecarFile holds agent -> group membership beside the flat agent files.
-// It replaces the `group:` frontmatter field, which opencode v2 rejects as an
-// unknown agent key (see BuildOpenCodeMarkdown). The leading dot keeps it out
-// of opencode's *.md agent discovery.
-const GroupSidecarFile = ".ywai-groups.json"
-
-// WriteGroupSidecar records the group of every installed profile. Agents with
-// no group are omitted, so an empty map removes the file instead of leaving a
-// stale one behind.
-func WriteGroupSidecar(agentsDir string, profiles map[string]AgentProfile) error {
-	groups := make(map[string]string, len(profiles))
-	for name, profile := range profiles {
-		if profile.Group != "" {
-			groups[filepath.Base(name)] = profile.Group
-		}
-	}
-	path := filepath.Join(agentsDir, GroupSidecarFile)
-	if len(groups) == 0 {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
-	}
-	data, err := json.MarshalIndent(groups, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
-}
-
-// ReadGroupSidecar returns the recorded group for one agent, or "" when the
-// sidecar is missing or does not list it.
-func ReadGroupSidecar(agentsDir, agentName string) string {
-	data, err := os.ReadFile(filepath.Join(agentsDir, GroupSidecarFile))
-	if err != nil {
-		return ""
-	}
-	var groups map[string]string
-	if err := json.Unmarshal(data, &groups); err != nil {
-		return ""
-	}
-	return groups[agentName]
-}
-
-// MergeGroupSidecar adds or overrides group memberships without touching the
-// groups of other agents already recorded in the sidecar. The workflows
-// exporter uses it: each Apply only knows its own workflow's agents, while the
-// sidecar is shared by every installed agent. An empty value removes the
-// agent's entry, and an empty merged map removes the file — mirroring
-// WriteGroupSidecar.
-func MergeGroupSidecar(agentsDir string, groups map[string]string) error {
-	if len(groups) == 0 {
-		return nil
-	}
-	merged := make(map[string]string, len(groups))
-	if data, err := os.ReadFile(filepath.Join(agentsDir, GroupSidecarFile)); err == nil {
-		_ = json.Unmarshal(data, &merged)
-	}
-	for name, group := range groups {
-		if group == "" {
-			delete(merged, filepath.Base(name))
-			continue
-		}
-		merged[filepath.Base(name)] = group
-	}
-	path := filepath.Join(agentsDir, GroupSidecarFile)
-	if len(merged) == 0 {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
-	}
-	data, err := json.MarshalIndent(merged, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
-}
-
-// PruneUnlistedAgents deletes flat *.md files whose base name is not in
-// profiles. OpenCode v2 discovers every file in the agents dir, so leftovers
-// from old groups or other installers (gentle-orchestrator, goal-*) stay
-// live until swept. Returns how many files were removed.
-func PruneUnlistedAgents(agentsDir string, keep map[string]AgentProfile) int {
-	entries, err := os.ReadDir(agentsDir)
-	if err != nil {
-		return 0
-	}
-	want := make(map[string]bool, len(keep))
-	for k := range keep {
-		want[filepath.Base(k)] = true
-	}
-	removed := 0
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
-			continue
-		}
-		base := strings.TrimSuffix(e.Name(), ".md")
-		if want[base] {
-			continue
-		}
-		if err := os.Remove(filepath.Join(agentsDir, e.Name())); err != nil {
-			fmt.Printf("  Warning: failed to prune leftover agent %s: %v\n", e.Name(), err)
-			continue
-		}
-		removed++
-		fmt.Printf("  Removed leftover agent %s\n", e.Name())
-	}
-	return removed
 }
 
 // removeLegacyGroupDirs deletes every subdirectory under the agents dir. The
@@ -782,10 +633,6 @@ func BuildOpenCodeMarkdown(name string, profile AgentProfile) string {
 	b.WriteString("---\n")
 	b.WriteString(fmt.Sprintf("description: %s\n", yamlScalar(description)))
 	b.WriteString(fmt.Sprintf("mode: %s\n", profile.Mode))
-	// Group membership stays out of the frontmatter and lives in
-	// GroupSidecarFile. An unknown frontmatter key is what makes opencode fall
-	// back to the legacy decode path, so keeping the sidecar leaves the file
-	// readable as a plain agent file.
 
 	// ywai's coarse buckets (ado, memory, intercom, mcp) expand to
 	// opencode-native wildcard patterns so the deny/allow is enforced rather

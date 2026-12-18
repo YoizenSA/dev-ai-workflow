@@ -88,25 +88,12 @@ jobs:
           go-version: "1.26"
           cache-dependency-path: ywai/go.sum
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: ywai/internal/control/web/package-lock.json
-
-      # bun is required by prepare-embedded.sh to bundle the background-agents
-      # plugin. Without it the embedded plugins dir is empty and every release
-      # ships without the plugin. See scripts/prepare-embedded.sh.
+      # bun is required by prepare-embedded.sh to bundle the opencode plugins.
+      # Without it the embedded plugins dir ships without them.
+      # See scripts/prepare-embedded.sh.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-
-      - name: Build control UI (React SPA)
-        working-directory: ywai/internal/control/web
-        run: |
-          npm ci --fetch-retries=5 --fetch-retry-factor=2 --fetch-retry-mintimeout=10000 || \
-          npm ci --fetch-retries=5 --fetch-retry-factor=2 --fetch-retry-mintimeout=10000
-          npm run build
 
       - name: Prepare embedded data
         run: bash scripts/prepare-embedded.sh

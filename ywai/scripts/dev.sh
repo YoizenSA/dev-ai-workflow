@@ -11,7 +11,6 @@
 #   build-full   Full build WITH embedded data (prepare + -tags embedded)
 #   install      Full build + install to GOPATH
 #   check        Full pipeline: test → build-full → verify → install
-#   ui           Build + install + start the control server UI on port 5768
 #   mcp-test     Build + install + verify MCP daemon responds
 #   version      Print the version string that would be used
 #   help         Show this usage message
@@ -89,13 +88,6 @@ do_test() {
     cmd "go test ./... -v -timeout 30m"
     go test ./... -v -timeout 30m
     ok "All tests passed"
-}
-
-do_test_ui() {
-    info "Running control-server UI tests..."
-    cmd "go test ./internal/configapi/... ./internal/control/... -v"
-    go test ./internal/configapi/... ./internal/control/... -v
-    ok "UI tests passed"
 }
 
 do_build() {
@@ -186,97 +178,6 @@ do_check() {
     ok "=== Full pipeline complete ==="
 }
 
-do_ui() {
-    local version
-    version="$(compute_version)"
-    info "Building + installing ywai..."
-    do_install
-
-    echo ""
-    info "Starting the control server with UI on http://localhost:5768 ..."
-    cmd "ywai serve --port 5768"
-    ywai serve --port 5768
-}
-
-do_mcp_test() {
-    local version
-    version="$(compute_version)"
-    info "Building + installing ywai (MCP test)..."
-    do_install
-
-    echo ""
-    info "Verifying MCP daemon responds to initialize request..."
-
-    # JSON-RPC initialize request
-    local request
-    request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ywai-dev-test","version":"1.0.0"}}}'
-
-    cmd "echo '<json-rpc>' | ywai serve --mcp-only"
-    local response
-    response="$(printf '%s\n' "$request" | timeout 5 ywai serve --mcp-only 2>/dev/null || true)"
-
-    if echo "$response" | grep -q '"jsonrpc":"2.0"' 2>/dev/null; then
-        ok "MCP daemon responded with valid JSON-RPC"
-        echo ""
-        echo "$response" | python3 -m json.tool 2>/dev/null || echo "$response"
-    else
-        fail "MCP daemon did not return a valid JSON-RPC response"
-        echo "Response was:"
-        echo "$response"
-        exit 1
-    fi
-}
-
-do_docker_matrix() {
-    local profile="${1:-dry}"
-    if ! command -v docker >/dev/null 2>&1; then
-        fail "Docker not found - skipping the lifecycle matrix (install Docker to run it)"
-        return 0
-    fi
-    if ! docker info >/dev/null 2>&1; then
-        fail "Docker daemon not reachable - skipping the lifecycle matrix (start Docker to run it)"
-        return 0
-    fi
-    case "$profile" in
-    dry | net | nightly) ;;
-    *)
-        fail "Unknown docker-matrix profile: $profile (want dry, net or nightly)"
-        exit 1
-        ;;
-    esac
-    info "Running the Docker lifecycle matrix (profile: ${profile})..."
-    cmd "bash e2e/docker/run-matrix.sh --profile ${profile}"
-    bash e2e/docker/run-matrix.sh --profile "$profile"
-}
-
-do_version() {
-    compute_version
-}
-
-do_watch() {
-    if ! command -v air >/dev/null 2>&1; then
-        fail "air not found - install it with: go install github.com/air-verse/air@latest"
-        exit 1
-    fi
-    info "Building the web UI once (dist/) so the server has something to serve..."
-    if command -v npm >/dev/null 2>&1; then
-        npm --prefix internal/control/web run build
-    else
-        fail "npm not found - serving whatever dist/ already exists"
-    fi
-
-    info "Hot reload: rebuild + restart on every .go change (config: .air.toml)"
-    info "Frontend edits: refresh the browser, or run './scripts/dev.sh web' for live HMR on :3000"
-    cmd "air -c .air.toml"
-    air -c .air.toml
-}
-
-do_web() {
-    info "Vite dev server with HMR on http://localhost:3000 (API + WS proxied to :5768)"
-    cmd "npm --prefix internal/control/web run dev"
-    npm --prefix internal/control/web run dev
-}
-
 do_help() {
     cat <<USAGE
 ywai — Local development script
@@ -292,13 +193,11 @@ Subcommands:
   lint         Same Go lint as CI (go vet + golangci-lint)
   hooks        Install git hooks so lint fails before commit/push
   check        Full pipeline: lint → test → build-full → verify → install
-  ui           Build + install + start the control server UI on port 5768
   mcp-test     Build + install + verify MCP daemon responds
   docker-matrix [dry|net|nightly]
                Docker lifecycle matrix (default dry; skips cleanly without Docker)
-  watch        Hot reload for the Go server: air rebuilds ywai-dev.exe and
-               restarts it on every .go change (needs: go install github.com/air-verse/air@latest)
-  web          Vite dev server with HMR on :3000, API proxied to :5768
+  watch        Hot reload: air rebuilds ./ywai and restarts it on every .go
+               change (needs: go install github.com/air-verse/air@latest)
   version      Print the version string that would be used
   help         Show this usage message
 
@@ -306,15 +205,20 @@ Run this script from within the ywai/ directory tree.
 USAGE
 }
 
-# ---------------------------------------------------------------------------
-# Dispatch
-# ---------------------------------------------------------------------------
+do_watch() {
+    if ! command -v air >/dev/null 2>&1; then
+        fail "air not found - install it with: go install github.com/air-verse/air@latest"
+        exit 1
+    fi
+
+    info "Hot reload: rebuild + restart on every .go change (config: .air.toml)"
+    cmd "air -c .air.toml"
+    air -c .air.toml
+}
+
 case "${1:-help}" in
     test)
         do_test
-        ;;
-    test-ui)
-        do_test_ui
         ;;
     build)
         do_build
@@ -334,9 +238,6 @@ case "${1:-help}" in
     hooks)
         do_hooks
         ;;
-    ui)
-        do_ui
-        ;;
     mcp-test)
         do_mcp_test
         ;;
@@ -345,9 +246,6 @@ case "${1:-help}" in
         ;;
     watch)
         do_watch
-        ;;
-    web)
-        do_web
         ;;
     version)
         do_version

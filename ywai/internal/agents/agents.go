@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -17,29 +16,11 @@ type AgentProfile struct {
 	Permission  map[string]string
 	Skills      []string
 	Mode        string
-	Group       string // group name from groups.json (e.g. "core")
-}
-
-// GroupManifest represents the groups.json file.
-type GroupManifest struct {
-	Groups map[string]GroupDefinition `json:"groups"`
-}
-
-// GroupDefinition defines a single agent group.
-type GroupDefinition struct {
-	Description string   `json:"description"`
-	Agents      []string `json:"agents"`
-}
-
-// GroupFilter controls which groups to install.
-type GroupFilter struct {
-	Groups    []string // group names to include (in addition to core)
-	AllGroups bool     // install ALL groups (backward compat)
 }
 
 // LoadProfiles reads all agent directories from the given source dir.
-// It walks subdirectories recursively (e.g. core/, qa-exploratory/) and
-// loads any directory containing AGENT.md.
+// It walks subdirectories recursively and loads any directory containing
+// AGENT.md.
 func LoadProfiles(sourceDir string) (map[string]AgentProfile, error) {
 	profiles := map[string]AgentProfile{}
 
@@ -71,42 +52,11 @@ func LoadProfiles(sourceDir string) (map[string]AgentProfile, error) {
 	if err != nil {
 		return nil, fmt.Errorf("walk agents dir %s: %w", sourceDir, err)
 	}
-
-	// Assign groups from groups.json
-	assignGroups(sourceDir, profiles)
-
 	return profiles, nil
-}
-
-// assignGroups reads groups.json and sets the Group field on matching profiles.
-func assignGroups(sourceDir string, profiles map[string]AgentProfile) {
-	manifest, err := LoadGroupManifest(sourceDir)
-	if err != nil {
-		return // groups.json missing — leave Group empty
-	}
-
-	// Build lookup: try both full name ("core/orchestrator") and base name ("orchestrator")
-	profileByName := make(map[string]string) // name -> profile key in profiles map
-	for key := range profiles {
-		profileByName[key] = key
-		profileByName[filepath.Base(key)] = key
-	}
-
-	for groupName, def := range manifest.Groups {
-		for _, agentName := range def.Agents {
-			if key, ok := profileByName[agentName]; ok {
-				p := profiles[key]
-				p.Group = groupName
-				profiles[key] = p
-			}
-		}
-	}
 }
 
 func loadProfile(dir string, sourceDir string) (*AgentProfile, error) {
 	// Use the relative path from sourceDir as the agent name.
-	// This ensures agents in subdirectories (e.g. qa-exploratory/verification-orchestrator)
-	// match the names referenced in groups.json.
 	rel, err := filepath.Rel(sourceDir, dir)
 	if err != nil {
 		rel = filepath.Base(dir)
@@ -126,12 +76,7 @@ func loadProfile(dir string, sourceDir string) (*AgentProfile, error) {
 	if mode == "" {
 		mode = "primary"
 	}
-	role := extractRole(prompt)
 	sections := extractSections(prompt)
-	// Always-on pointer only. Full schema lives in orchestrator-contracts-full.md.
-	if role == "orchestrator" || role == "planning" {
-		sections = ensureSection(sections, "orchestrator-contracts")
-	}
 	prompt = stripFrontmatter(prompt)
 
 	// Read permissions.json
@@ -170,7 +115,7 @@ func loadProfile(dir string, sourceDir string) (*AgentProfile, error) {
 }
 
 // extractSections parses the `sections:` field from YAML frontmatter.
-// Returns a slice of section names (e.g. ["handoff", "context-gathering"]).
+// Returns a slice of section names (e.g. ["context-gathering"]).
 func extractSections(prompt string) []string {
 	if !strings.HasPrefix(prompt, "---") {
 		return nil
@@ -203,22 +148,11 @@ func extractSections(prompt string) []string {
 	return nil
 }
 
-// ensureSection appends name if it is not already present (order-preserving).
-func ensureSection(sections []string, name string) []string {
-	for _, s := range sections {
-		if s == name {
-			return sections
-		}
-	}
-	return append(sections, name)
-}
-
 // AppendSections resolves and appends shared section files from the
 // agents/sections/ directory. Each section is a .md file named after
-// the section (e.g. "handoff" -> sections/handoff.md). A section already in
-// the prompt is not appended again: a workflow node linked to an agent gets
-// that agent's sections from its prompt and may list them again. A missing
-// section is an error, so a typo cannot ship a prompt without its contract.
+// the section (e.g. "context-gathering" -> sections/context-gathering.md). A
+// section already in the prompt is not appended again. A missing section is
+// an error, so a typo cannot ship a prompt without its contract.
 func AppendSections(prompt string, sections []string, sourceDir string) (string, error) {
 	if len(sections) == 0 {
 		return prompt, nil
@@ -344,25 +278,6 @@ func extractMode(prompt string) string {
 	return ""
 }
 
-// extractRole parses the `role:` field from YAML frontmatter.
-func extractRole(prompt string) string {
-	if !strings.HasPrefix(prompt, "---") {
-		return ""
-	}
-	end := strings.Index(prompt[3:], "---")
-	if end == -1 {
-		return ""
-	}
-	frontmatter := prompt[3 : end+3]
-	for _, line := range strings.Split(frontmatter, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "role:") {
-			return strings.TrimSpace(strings.TrimPrefix(trimmed, "role:"))
-		}
-	}
-	return ""
-}
-
 // parsePermissions reads permissions.json and returns a permission map.
 func parsePermissions(path string) (map[string]string, error) {
 	data, err := os.ReadFile(path)
@@ -374,110 +289,5 @@ func parsePermissions(path string) (map[string]string, error) {
 	if err := json.Unmarshal(data, &perms); err != nil {
 		return nil, err
 	}
-
 	return perms, nil
-}
-
-// LoadGroupManifest loads and parses groups.json, merging with groups.local.json if present.
-func LoadGroupManifest(sourceDir string) (*GroupManifest, error) {
-	manifest := &GroupManifest{Groups: make(map[string]GroupDefinition)}
-
-	path := filepath.Join(sourceDir, "groups.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read groups.json: %w", err)
-	}
-
-	var base GroupManifest
-	if err := json.Unmarshal(data, &base); err != nil {
-		return nil, fmt.Errorf("invalid groups.json: %w", err)
-	}
-	for k, v := range base.Groups {
-		manifest.Groups[k] = v
-	}
-
-	// Try local override (groups.local.json)
-	localPath := filepath.Join(sourceDir, "groups.local.json")
-	if localData, err := os.ReadFile(localPath); err == nil {
-		var local GroupManifest
-		if err := json.Unmarshal(localData, &local); err == nil {
-			for k, v := range local.Groups {
-				manifest.Groups[k] = v
-			}
-		}
-	}
-
-	return manifest, nil
-}
-
-// LoadProfilesByGroup loads agent profiles filtered by group.
-func LoadProfilesByGroup(sourceDir string, filter GroupFilter) (map[string]AgentProfile, error) {
-	if filter.AllGroups {
-		return LoadProfiles(sourceDir)
-	}
-
-	manifest, err := LoadGroupManifest(sourceDir)
-	if err != nil {
-		// Fallback: if groups.json is broken/missing, load only core-like agents
-		// (agents in the root of sourceDir, not in subfolders)
-		fmt.Printf("  Warning: groups.json unavailable (%v), loading root agents only\n", err)
-		return LoadProfiles(sourceDir)
-	}
-
-	// Build set of allowed agent names + group assignment
-	allowed := make(map[string]bool)
-	groupOf := make(map[string]string) // agent name -> group name
-
-	// Core is always included
-	if core, ok := manifest.Groups["core"]; ok {
-		for _, name := range core.Agents {
-			allowed[name] = true
-			groupOf[name] = "core"
-		}
-	}
-
-	// Add requested groups
-	for _, groupName := range filter.Groups {
-		if def, ok := manifest.Groups[groupName]; ok {
-			for _, name := range def.Agents {
-				allowed[name] = true
-				groupOf[name] = groupName
-			}
-		}
-	}
-
-	// Load all profiles, then filter
-	allProfiles, err := LoadProfiles(sourceDir)
-	if err != nil {
-		return nil, err
-	}
-
-	result := make(map[string]AgentProfile)
-	for name, profile := range allProfiles {
-		// Match by full name ("core/orchestrator") or base name ("orchestrator")
-		if allowed[name] {
-			profile.Group = groupOf[name]
-			result[name] = profile
-		} else if base := filepath.Base(name); allowed[base] {
-			profile.Group = groupOf[base]
-			result[name] = profile
-		}
-	}
-
-	return result, nil
-}
-
-// ListGroups returns available group names sorted alphabetically.
-func ListGroups(sourceDir string) ([]string, error) {
-	manifest, err := LoadGroupManifest(sourceDir)
-	if err != nil {
-		return nil, err
-	}
-
-	var names []string
-	for name := range manifest.Groups {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names, nil
 }

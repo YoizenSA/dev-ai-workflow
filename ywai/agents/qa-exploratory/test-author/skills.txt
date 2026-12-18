@@ -1,3 +1,0 @@
-ado
-gherkin-bdd
-playwright-e2e-testing

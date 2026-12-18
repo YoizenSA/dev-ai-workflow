@@ -18,10 +18,10 @@ func TestSeedPluginsFromEmbeddedOverwritesStaleBundle(t *testing.T) {
 	prev := getEmbeddedPluginsFS
 	t.Cleanup(func() { getEmbeddedPluginsFS = prev })
 	getEmbeddedPluginsFS = func() fs.FS {
-		return fstest.MapFS{BackgroundAgentsBundleName: {Data: []byte("new bundle")}}
+		return fstest.MapFS{VisionBridgeBundleName: {Data: []byte("new bundle")}}
 	}
 
-	seeded := filepath.Join(DataPluginsDir(), BackgroundAgentsBundleName)
+	seeded := filepath.Join(DataPluginsDir(), VisionBridgeBundleName)
 	if err := os.MkdirAll(DataPluginsDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}

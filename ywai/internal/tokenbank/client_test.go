@@ -4,10 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
-
-	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 )
 
 func TestFetchModels_ReadsV1Catalog(t *testing.T) {
@@ -71,17 +68,15 @@ func TestFetchModels_ReadsV1Catalog(t *testing.T) {
 	}
 }
 
-func TestDefaultV1Model_FollowsTheDefaultProfile(t *testing.T) {
-	seed := config.DefaultOrchestratorModelProfiles()[config.DefaultOrchestratorModelProfileName].OmpModelRoles["default"]
-	want := seed[strings.LastIndex(seed, "/")+1:]
-	if want == "" {
-		t.Fatal("default profile has no omp_model_roles.default")
+func TestDefaultV1Model_PrefersProModel(t *testing.T) {
+	models := []ModelInfo{
+		{ID: "glm-5.3-flash", ToolCalling: true},
+		{ID: "kimi-k3.1-pro", ToolCalling: true},
 	}
-	models := []ModelInfo{{ID: "kimi-k3"}, {ID: want}}
-	if got := defaultV1Model(models); got != want {
-		t.Fatalf("defaultV1Model = %q, want %q from orchestrator_profiles.json", got, want)
+	if got := defaultV1Model(models); got != "kimi-k3.1-pro" {
+		t.Fatalf("defaultV1Model = %q, want kimi-k3.1-pro (pro preferred)", got)
 	}
-	if got := defaultV1Model(models[:1]); got != "kimi-k3" {
-		t.Fatalf("without the profile model, defaultV1Model = %q, want the first model", got)
+	if got := defaultV1Model(models[:1]); got != "glm-5.3-flash" {
+		t.Fatalf("without a pro model, defaultV1Model = %q, want the first model", got)
 	}
 }

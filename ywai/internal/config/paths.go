@@ -8,11 +8,10 @@ import (
 )
 
 const (
-	AppName          = "ywai"
-	SkillsDirName    = "skills"
-	AgentsDirName    = "agents"
-	PluginsDirName   = "plugins"
-	WorkflowsDirName = "workflows"
+	AppName        = "ywai"
+	SkillsDirName  = "skills"
+	AgentsDirName  = "agents"
+	PluginsDirName = "plugins"
 )
 
 var repoRootOverride string
@@ -43,15 +42,6 @@ func DataAgentsDir() string {
 
 func DataPluginsDir() string {
 	return filepath.Join(DataDir(), PluginsDirName)
-}
-
-// DataWorkflowsDir is the source-of-truth directory for visual workflows
-// authored in the Workflow Studio editor. Each workflow is a single JSON file
-// named <name>.json. The exported opencode artifacts (commands/, agents/) are
-// generated from these files, mirroring the agents/<group>/<name>/AGENT.md →
-// ~/.config/opencode/agents/<name>.md source/output split.
-func DataWorkflowsDir() string {
-	return filepath.Join(DataDir(), WorkflowsDirName)
 }
 
 // OpenCodeConfigDir returns the active OpenCode configuration directory. It
@@ -231,11 +221,6 @@ func SkillsSourceDir() string {
 
 func AgentsSourceDir() string {
 	return findSourceDir(AgentsDirName)
-}
-
-// WorkflowsSourceDir locates the bundled seed workflows (ywai/workflows/).
-func WorkflowsSourceDir() string {
-	return findSourceDir(WorkflowsDirName)
 }
 
 func PluginsSourceDir() string {

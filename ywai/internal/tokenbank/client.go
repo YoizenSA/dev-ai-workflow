@@ -146,17 +146,16 @@ func FetchModels(baseURL, apiKey string) (*ModelsResponse, error) {
 }
 
 func defaultV1Model(models []ModelInfo) string {
-	// Single source of truth: the default profile's omp default role in
-	// orchestrator_profiles.json, without its provider prefix.
-	seed := config.DefaultOrchestratorModelProfiles()[config.DefaultOrchestratorModelProfileName].OmpModelRoles["default"]
-	want := seed[strings.LastIndex(seed, "/")+1:]
+	// Prefer a "pro" model, then the first tool-calling non-flash one, then
+	// the first model in the catalog. Same ranking PickClaudeModels uses.
+	main, _ := PickClaudeModels(models)
+	if main != "" {
+		return main
+	}
 	for _, m := range models {
-		if want != "" && m.ID == want {
+		if m.ID != "" {
 			return m.ID
 		}
-	}
-	if len(models) > 0 {
-		return models[0].ID
 	}
 	return ""
 }

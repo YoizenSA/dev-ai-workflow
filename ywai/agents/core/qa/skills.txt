@@ -1,2 +1,0 @@
-playwright-e2e-testing
-diagnosing-bugs

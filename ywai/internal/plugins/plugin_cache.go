@@ -17,13 +17,13 @@ import (
 // next agent start re-resolves them at their latest published version.
 
 // managedPackageNames returns the npm package names whose cache entries ywai
-// may clear: plugins ywai installs today (statusline, ponytail) plus packages
-// it installed in the past and has since retired (ADO, quota). Clearing a
-// retired entry is harmless cleanup — it is only re-fetched if still
-// referenced in an agent config.
+// may clear: plugins ywai installs today (ponytail) plus packages it
+// installed in the past and has since retired (statusline, ADO, quota).
+// Clearing a retired entry is harmless cleanup — it is only re-fetched if
+// still referenced in an agent config.
 func managedPackageNames() []string {
 	return append([]string{
-		subAgentStatuslinePlugin,
+		"opencode-subagent-statusline",
 		PonytailNPMPackage,
 		"@slkiser/opencode-quota",
 	}, adoPluginPackageNames...)

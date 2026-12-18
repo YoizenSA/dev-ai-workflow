@@ -136,18 +136,21 @@ func vsCodePromptDirs(home string) []string {
 // install for VS Code Copilot. Support for that host is gone, so nothing
 // rewrites or removes them any more.
 //
-// A file is only removed when its name matches a profile ywai ships: this
-// directory is shared with prompts the user wrote by hand, and those are never
-// touched. If the shipped profile list cannot be loaded the sweep does
-// nothing rather than guess.
+// A file is only removed when its name matches a profile ywai shipped —
+// today's or a retired one. This directory is shared with prompts the user
+// wrote by hand, and those are never touched.
 func (c *collector) cleanVSCodePrompts(home string) {
-	profiles, err := agentprofiles.LoadProfiles(config.AgentsSourceDir())
-	if err != nil || len(profiles) == 0 {
-		return
+	owned := map[string]bool{}
+	if profiles, err := agentprofiles.LoadProfiles(config.AgentsSourceDir()); err == nil {
+		for name := range profiles {
+			owned[filepath.Base(name)] = true
+		}
 	}
-	owned := make(map[string]bool, len(profiles))
-	for name := range profiles {
-		owned[filepath.Base(name)] = true
+	for name := range retiredAgentTemplates() {
+		owned[name] = true
+	}
+	if len(owned) == 0 {
+		return
 	}
 
 	const suffix = ".instructions.md"

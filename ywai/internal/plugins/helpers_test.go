@@ -33,3 +33,22 @@ func readJSON(t *testing.T, path string, target any) {
 		t.Fatalf("unmarshal %s: %v", path, err)
 	}
 }
+
+// pluginArrayFromFile reads path's "plugins" array. Test helper for the
+// ponytail/installer tests.
+func pluginArrayFromFile(t *testing.T, path string) []any {
+	t.Helper()
+	var root map[string]any
+	readJSON(t, path, &root)
+	return pluginArray(root)
+}
+
+// containsString reports whether the array holds the string.
+func containsString(arr []any, want string) bool {
+	for _, raw := range arr {
+		if s, ok := raw.(string); ok && s == want {
+			return true
+		}
+	}
+	return false
+}

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	mcppkg "github.com/Yoizen/dev-ai-workflow/ywai/internal/mcp"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/testsandbox"
 )
 
@@ -43,11 +42,7 @@ func TestLoadManifest_EmbeddedDefault(t *testing.T) {
 	for _, e := range mf.Install {
 		ids = append(ids, e.ID)
 	}
-	want := []string{
-		"background-agents", "background-agents-notify", "vision-bridge", "advisor", "tui-logo", "orca-status",
-		"chrome-devtools", "grafana", "microsoft-learn", "meta-devtools", "ponytail", "jev-gate",
-		"trail-build", "jev-compaction",
-	}
+	want := []string{"vision-bridge", "orca-status", "ponytail", "trail-build"}
 	if len(ids) != len(want) {
 		t.Fatalf("embedded manifest ids = %v, want %v", ids, want)
 	}
@@ -62,13 +57,13 @@ func TestLoadManifest_EmbeddedDefault(t *testing.T) {
 // point: retuning what installs without rebuilding ywai.
 func TestLoadManifest_OverrideReplacesEmbedded(t *testing.T) {
 	isolateHome(t)
-	writeOverride(t, `{"install":[{"id":"grafana"}]}`)
+	writeOverride(t, `{"install":[{"id":"ponytail"}]}`)
 
 	mf, warnings := LoadManifest()
 	if len(warnings) != 0 {
 		t.Fatalf("valid override produced warnings: %v", warnings)
 	}
-	if len(mf.Install) != 1 || mf.Install[0].ID != "grafana" {
+	if len(mf.Install) != 1 || mf.Install[0].ID != "ponytail" {
 		t.Fatalf("override not applied: %+v", mf.Install)
 	}
 }
@@ -113,7 +108,7 @@ func TestLoadManifest_MalformedOverrideFallsBackToEmbedded(t *testing.T) {
 func TestParseManifest_Rejects(t *testing.T) {
 	cases := map[string]string{
 		"unknown id":   `{"install":[{"id":"nope"}]}`,
-		"duplicate id": `{"install":[{"id":"grafana"},{"id":"grafana"}]}`,
+		"duplicate id": `{"install":[{"id":"ponytail"},{"id":"ponytail"}]}`,
 		"missing id":   `{"install":[{"agents":["opencode"]}]}`,
 		"not json":     `{"install":`,
 	}
@@ -139,7 +134,7 @@ func TestRunManifest_FlagAndAgentGating(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "opencode.json")
 	seedConfig(t, configPath, `{"mcp":{}}`)
 	mf := Manifest{Install: []ManifestEntry{
-		{ID: "microsoft-learn", Flag: "mcp"},
+		{ID: "trail-build", Flag: "trail-build", Kind: "vendor-js", Bundle: "trail-build"},
 		{ID: "ponytail", Agents: []string{"claude-code"}},
 	}}
 
@@ -148,19 +143,12 @@ func TestRunManifest_FlagAndAgentGating(t *testing.T) {
 		t.Fatalf("results = %+v, want none", got)
 	}
 
-	// Flag on: the entry runs and really writes the config entry.
-	if got := RunManifest(mf, "opencode", configPath, map[string]bool{"mcp": true}); len(got) != 1 {
-		t.Fatalf("results = %+v, want exactly microsoft-learn", got)
-	} else if got[0].ID != "microsoft-learn" || got[0].Err != nil {
-		t.Fatalf("microsoft-learn result = %+v, want clean install", got[0])
-	}
-	mcpMap, _ := readJSONFile(t, configPath)["mcp"].(map[string]any)
-	servers := mcppkg.CollectOpenCodeServers(mcpMap)
-	if _, ok := servers["microsoft-learn"]; !ok {
-		t.Fatalf("microsoft-learn not written: %v", servers)
-	}
-	if _, ok := servers["ponytail"]; ok {
-		t.Fatal("ponytail must not install for an agent outside its list")
+	// Flag on: the entry runs. trail-build resolves its real bundle path from
+	// the source checkout; a missing bundle is an error result, not a skip.
+	if got := RunManifest(mf, "opencode", configPath, map[string]bool{"trail-build": true}); len(got) != 1 {
+		t.Fatalf("results = %+v, want exactly trail-build", got)
+	} else if got[0].ID != "trail-build" {
+		t.Fatalf("trail-build result = %+v, want attempted install", got[0])
 	}
 }
 
@@ -173,7 +161,7 @@ func TestRunManifest_DispatchesToExecutor(t *testing.T) {
 	t.Setenv("HOME", home)
 	configPath := filepath.Join(home, ".claude.json")
 	seedConfig(t, configPath, `{"mcpServers":{}}`)
-	mf := Manifest{Install: []ManifestEntry{{ID: "chrome-devtools"}}}
+	mf := Manifest{Install: []ManifestEntry{{ID: "chrome-devtools", Kind: "mcp"}}}
 
 	got := RunManifest(mf, "claude-code", configPath, nil)
 	if len(got) != 1 || got[0].Err != nil {

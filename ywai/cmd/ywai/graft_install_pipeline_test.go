@@ -105,7 +105,7 @@ func TestInstallPipeline_MigratesGraftToTrail(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := string(data)
-	for _, want := range []string{"plugins.InstallTrailCLI()", "plugins.MigrateGraftMCP()", "plugins.WireTrailMCP()", `skipMCP("trail")`} {
+	for _, want := range []string{"plugins.InstallTrailCLI()", "plugins.MigrateGraftMCP()", "plugins.WireTrailMCP()"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("root.go must call %s", want)
 		}

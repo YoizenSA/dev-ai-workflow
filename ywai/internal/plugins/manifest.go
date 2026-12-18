@@ -29,13 +29,13 @@ var embeddedManifest []byte
 // Install kinds. Each kind is one shared installer driven by entry params.
 const (
 	// KindVendorJS vendors a .js plugin bundle where OpenCode v2
-	// auto-discovers it. Params: bundle, sweep, command.
+	// auto-discovers it. Params: bundle.
 	KindVendorJS = "vendor-js"
 	// KindVendorTUI vendors a TUI plugin directory and registers it in
 	// cli.json. Params: bundle, dir, mouse.
 	KindVendorTUI = "vendor-tui"
 	// KindMCP merges a catalog MCP server into the agent config. Params:
-	// catalog (defaults to id), claudeStdio.
+	// catalog (defaults to id).
 	KindMCP = "mcp"
 	// KindExec removes a legacy plugin entry on opencode and installs via
 	// the host CLI on claude-code. Params: remove, marketplace, plugin.
@@ -53,30 +53,17 @@ type ManifestEntry struct {
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind,omitempty"`
 	Agents []string `json:"agents,omitempty"` // empty = every agent the plugin pass handles
-	Flag   string   `json:"flag,omitempty"`   // install only with this CLI flag: mcp, meta-mcp, ponytail
-	// Skill names a SKILL.md this entry ships, installed into the shared
-	// agent skills dir alongside the bundle. Opencode only.
-	Skill string `json:"skill,omitempty"`
-	// AgentsSection names an AGENTS.md block this entry owns. Written on
-	// install and removed on uninstall, so instructions never outlive the
-	// tools they describe. Opencode only.
-	AgentsSection string `json:"agentsSection,omitempty"`
-	Label         string `json:"label,omitempty"` // install UI row name (flagged entries)
-	Desc          string `json:"description,omitempty"`
-	Bundle        string `json:"bundle,omitempty"` // vendor-js/vendor-tui: bundle key (see vendorBundles)
-	Dir           string `json:"dir,omitempty"`    // vendor-tui: plugin directory name under plugins/
-	Mouse         bool   `json:"mouse,omitempty"`  // vendor-tui: enable mouse capture in cli.json
+	Flag   string   `json:"flag,omitempty"`   // install only with this CLI flag: ponytail, trail-build
+	Label  string   `json:"label,omitempty"`  // install UI row name (flagged entries)
+	Desc   string   `json:"description,omitempty"`
+	Bundle string   `json:"bundle,omitempty"` // vendor-js/vendor-tui: bundle key (see vendorBundles)
+	Dir    string   `json:"dir,omitempty"`    // vendor-tui: plugin directory name under plugins/
+	Mouse  bool     `json:"mouse,omitempty"`  // vendor-tui: enable mouse capture in cli.json
 	// Retire names auto-discovered plugin files this entry supersedes. They
 	// are renamed to *.disabled on every install, since their owner may
 	// redeploy them.
-	Retire []string `json:"retire,omitempty"`
-	// Command names a slash command file to install alongside the bundle
-	// (opencode only).
-	Command string `json:"command,omitempty"`
-	Catalog string `json:"catalog,omitempty"` // mcp: catalog id (defaults to the entry id)
-	// ClaudeStdio overrides the entry for claude-code/pi configs with a stdio
-	// server argv instead of the catalog transport.
-	ClaudeStdio []string `json:"claudeStdio,omitempty"`
+	Retire      []string `json:"retire,omitempty"`
+	Catalog     string   `json:"catalog,omitempty"`     // mcp: catalog id (defaults to the entry id)
 	Remove      string   `json:"remove,omitempty"`      // exec: opencode plugin entry to remove
 	Marketplace string   `json:"marketplace,omitempty"` // exec: claude marketplace to add
 	Plugin      string   `json:"plugin,omitempty"`      // exec: claude plugin id to install
@@ -98,27 +85,13 @@ type vendorBundle struct {
 // vendored plugin registers its bundle here; the per-plugin installer choice
 // stays in the manifest JSON.
 var vendorBundles = map[string]vendorBundle{
-	"background-agents":        {config.BackgroundAgentsBundlePath, config.BackgroundAgentsBundleName},
-	"vision-bridge":            {config.VisionBridgeBundlePath, config.VisionBridgeBundleName},
-	"jev-gate":                 {config.JevGateBundlePath, config.JevGateBundleName},
-	"jev-compaction":           {config.JevCompactionBundlePath, config.JevCompactionBundleName},
-	"advisor":                  {config.AdvisorBundlePath, config.AdvisorBundleName},
-	"tui-logo":                 {config.TuiLogoBundlePath, config.TuiLogoBundleName},
-	"background-agents-notify": {config.BackgroundAgentsNotifyBundlePath, config.BackgroundAgentsNotifyBundleName},
-	"orca-status":              {config.OrcaStatusBundlePath, config.OrcaStatusBundleName},
-	"trail-build":              {config.TrailBuildBundlePath, config.TrailBuildBundleName},
-}
-
-// slashCommands maps an installed command file to the source it is copied
-// from. The command is a router over the plugin's tools, so it only installs
-// alongside its vendor-js entry (opencode only).
-var slashCommands = map[string]func() (string, error){
-	AdvisorCommandName: config.AdvisorCommandPath,
+	"vision-bridge": {config.VisionBridgeBundlePath, config.VisionBridgeBundleName},
+	"orca-status":   {config.OrcaStatusBundlePath, config.OrcaStatusBundleName},
+	"trail-build":   {config.TrailBuildBundlePath, config.TrailBuildBundleName},
 }
 
 // installVendorJS vendors the entry's bundle where OpenCode
-// auto-discovers it, and installs its slash command on opencode when the
-// entry names one.
+// auto-discovers it.
 func installVendorJS(agentName, configPath string, e ManifestEntry) error {
 	b, ok := vendorBundles[e.Bundle]
 	if !ok {
@@ -131,33 +104,7 @@ func installVendorJS(agentName, configPath string, e ManifestEntry) error {
 	if err := installVendorPluginV2(configPath, src, b.name); err != nil {
 		return err
 	}
-	if err := retirePlugins(configPath, e.Retire); err != nil {
-		return err
-	}
-	if e.Skill != "" && agentName == "opencode" {
-		if err := installPluginSkill(e.Skill); err != nil {
-			return fmt.Errorf("%s: %w", e.ID, err)
-		}
-	}
-	if e.AgentsSection != "" && agentName == "opencode" {
-		body, ok := agentsSections[e.AgentsSection]
-		if !ok {
-			return fmt.Errorf("%s: unknown agents section %q", e.ID, e.AgentsSection)
-		}
-		path := filepath.Join(config.OpenCodeConfigDir(), "AGENTS.md")
-		if err := UpsertAgentsSection(path, e.AgentsSection, body); err != nil {
-			return err
-		}
-	}
-	if e.Command != "" {
-		if agentName != "opencode" {
-			return nil
-		}
-		// The command source is validated by validateEntryKind; the
-		// installer resolves it the same way InstallAdvisorCommand does.
-		return InstallAdvisorCommand(config.OpenCodeCommandsDir())
-	}
-	return nil
+	return retirePlugins(configPath, e.Retire)
 }
 
 // installVendorTUI vendors the entry's bundle as a TUI plugin directory and
@@ -210,13 +157,13 @@ func installExecEntry(agentName, configPath string, e ManifestEntry) error {
 }
 
 // installMCPManifestEntry merges the entry's catalog server into the agent
-// config, honoring its claude-code stdio override when set.
+// config.
 func installMCPManifestEntry(agentName, configPath string, e ManifestEntry) error {
 	catalogID := e.Catalog
 	if catalogID == "" {
 		catalogID = e.ID
 	}
-	return installCatalogMCP(configPath, agentName, catalogID, e.ClaudeStdio)
+	return InstallCatalogMCP(configPath, agentName, catalogID)
 }
 
 // runManifestEntry dispatches one entry to its kind installer. An entry
@@ -270,12 +217,6 @@ func resolveEntry(e ManifestEntry) (ManifestEntry, error) {
 	resolved := d
 	if e.Agents != nil {
 		resolved.Agents = e.Agents
-	}
-	if e.AgentsSection != "" {
-		resolved.AgentsSection = e.AgentsSection
-	}
-	if e.Skill != "" {
-		resolved.Skill = e.Skill
 	}
 	if e.Flag != "" {
 		resolved.Flag = e.Flag
@@ -340,9 +281,6 @@ func validateEntryKind(e ManifestEntry) error {
 		if vendorBundles[e.Bundle].path == nil {
 			return fmt.Errorf("%s: unknown vendor bundle %q", e.ID, e.Bundle)
 		}
-		if e.Command != "" && slashCommands[e.Command] == nil {
-			return fmt.Errorf("%s: unknown slash command %q", e.ID, e.Command)
-		}
 	case KindVendorTUI:
 		if vendorBundles[e.Bundle].path == nil {
 			return fmt.Errorf("%s: unknown vendor bundle %q", e.ID, e.Bundle)
@@ -357,9 +295,6 @@ func validateEntryKind(e ManifestEntry) error {
 		}
 		if err := checkCatalogID(catalogID); err != nil {
 			return fmt.Errorf("%s: %w", e.ID, err)
-		}
-		if len(e.ClaudeStdio) == 1 {
-			return fmt.Errorf("%s: claudeStdio needs at least a command", e.ID)
 		}
 	case KindExec:
 		if e.Remove == "" && (e.Marketplace == "" || e.Plugin == "") {

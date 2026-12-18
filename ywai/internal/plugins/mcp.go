@@ -28,6 +28,8 @@ func MCPConfigPath(agentName, configPath string) string {
 // tool.
 func ywaiClaudeMCPIDs() []string {
 	ids := []string{"engram", "trail", "mcp-vision"}
+	ids = append(ids, config.DefaultMCPs...)
+	ids = append(ids, config.OptInMCPs...)
 	for _, e := range embeddedDefaults() {
 		if e.Kind != KindMCP {
 			continue
@@ -248,14 +250,12 @@ func checkCatalogID(id string) error {
 	return nil
 }
 
-// installCatalogMCP merges one catalog server into the agent's config,
+// InstallCatalogMCP merges one catalog server into the agent's config,
 // writing the shape each format reads. Local servers split their argv into
 // command + args on claude-code/pi and keep the full argv on opencode;
 // remote servers use the per-format remote spelling, disabled when the
 // catalog ships no endpoint (a per-deployment URL the install UI collects).
-// claudeStdio, when set, replaces the claude-code/pi entry with a stdio
-// server argv instead of the catalog transport.
-func installCatalogMCP(configPath, agentName, catalogID string, claudeStdio []string) error {
+func InstallCatalogMCP(configPath, agentName, catalogID string) error {
 	entry, err := catalogEntry(catalogID)
 	if err != nil {
 		return err
@@ -263,12 +263,6 @@ func installCatalogMCP(configPath, agentName, catalogID string, claudeStdio []st
 	disabled := entry.URL == "" || entry.DefaultDisabled
 	return installMCPEntry(configPath, agentName, entry.ID, func(configKey string) map[string]any {
 		if configKey == "mcpServers" {
-			if len(claudeStdio) > 0 {
-				return map[string]any{
-					"command": claudeStdio[0],
-					"args":    argvAny(claudeStdio[1:]),
-				}
-			}
 			if entry.Type == "local" {
 				// Claude Code / pi split the argv into command + args.
 				return map[string]any{
@@ -293,23 +287,6 @@ func argvAny(argv []string) []any {
 		out[i] = s
 	}
 	return out
-}
-
-// InstallMetaDevToolsMCP adds Meta Developer Tools (manage Meta apps, webhooks,
-// compliance, app status, developer docs) to the agent's config. The endpoint
-// is catalog data; authentication is the client's OAuth sign-in, not something
-// ywai can do — the endpoint answers 401 until the user signs in from their
-// agent, which is expected.
-func InstallMetaDevToolsMCP(configPath, agentName string) error {
-	return installCatalogMCP(configPath, agentName, "meta-devtools", nil)
-}
-
-// InstallMicrosoftLearnMCP adds the Microsoft Learn MCP server to the agent's
-// config file. The endpoint is catalog data; claude-code/pi run the npm stdio
-// server instead of the remote one.
-func InstallMicrosoftLearnMCP(configPath, agentName string) error {
-	return installCatalogMCP(configPath, agentName, "microsoft-learn",
-		[]string{"npx", "@anthropic/mcp-server-microsoft-learn"})
 }
 
 // RemoveVisionMCP removes the legacy mcp-vision MCP server entry from the
@@ -349,13 +326,11 @@ func RemoveVisionMCP(configPath, agentName string) error {
 }
 
 // InstallChromeDevToolsMCP registers the Chrome DevTools MCP server in the
-// agent's config, leaving an existing entry untouched.
-//
-// It ships by default rather than behind a flag because the scenario-runner
-// agent needs a browser to run a UI scenario at all: without it the agent
-// installs fine and then cannot do the one thing it exists for.
+// agent's config, leaving an existing entry untouched. It is opt-in (Q5): the
+// user asks for it during setup, via `ywai mcp add chrome-devtools`, or in
+// the UI.
 func InstallChromeDevToolsMCP(configPath, agentName string) error {
-	return installCatalogMCP(configPath, agentName, "chrome-devtools", nil)
+	return InstallCatalogMCP(configPath, agentName, "chrome-devtools")
 }
 
 // InstallGrafanaMCP registers the Grafana MCP server, disabled and with no
@@ -363,10 +338,10 @@ func InstallChromeDevToolsMCP(configPath, agentName string) error {
 //
 // A Grafana MCP lives on the user's own network, so ywai has no URL to write
 // and shipping one in a public repo is out of the question. Installing it blank
-// but disabled is what makes it visible in Settings, where the URL is filled in
+// but disabled is what makes it visible in the UI, where the URL is filled in
 // and the server switched on — a catalog entry nobody installs is a server
 // nobody discovers. Disabled matters: an enabled entry with no URL is a server
 // the agent tries and fails to reach on every start.
 func InstallGrafanaMCP(configPath, agentName string) error {
-	return installCatalogMCP(configPath, agentName, "grafana", nil)
+	return InstallCatalogMCP(configPath, agentName, "grafana")
 }

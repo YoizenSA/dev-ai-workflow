@@ -187,6 +187,50 @@ func ReadAgentConfig(target string) (map[string]any, error) {
 	return section, nil
 }
 
+// RemoveAgentConfig deletes one server entry from the target's config. A
+// missing entry is not an error: the id is simply not installed there.
+// The write is atomic and serialized against concurrent readers/writers.
+func RemoveAgentConfig(target string, entryID string) (string, error) {
+	path, err := EntryTargetPath(target)
+	if err != nil {
+		return "", err
+	}
+	mu := lockFor(target)
+	mu.Lock()
+	defer mu.Unlock()
+
+	root, err := readRoot(path)
+	if err != nil {
+		return "", err
+	}
+	key, err := topLevelKey(target)
+	if err != nil {
+		return "", err
+	}
+	section, ok := root[key].(map[string]any)
+	if !ok {
+		return path, nil
+	}
+	if target == "opencode" {
+		servers := CollectOpenCodeServers(section)
+		if _, exists := servers[entryID]; !exists {
+			return path, nil
+		}
+		delete(servers, entryID)
+		root[key] = WriteOpenCodeMCP(section, servers)
+	} else {
+		if _, exists := section[entryID]; !exists {
+			return path, nil
+		}
+		delete(section, entryID)
+		root[key] = section
+	}
+	if err := writeRootAtomic(path, root); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
 // ─── internal helpers ──────────────────────────────────────────────────────
 
 func lockFor(target string) *sync.Mutex {
