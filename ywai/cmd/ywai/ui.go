@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net"
 	"net/http"
 	"sort"
@@ -26,12 +27,42 @@ func runUIServer(port int) error {
 	fmt.Printf("ywai UI running at %s (Ctrl+C to stop)\n", url)
 	openBrowser(url)
 
+	return http.Serve(ln, uiHandler(port))
+}
+
+// uiHandler routes the UI and rejects anything a foreign page could send:
+// a Host other than localhost/127.0.0.1 on our port (DNS rebinding), a
+// foreign Origin (CSRF), and writes that are not application/json (a plain
+// HTML form cannot send that content type).
+func uiHandler(port int) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleUIIndex)
 	mux.HandleFunc("/api/config", handleUIConfig)
 	mux.HandleFunc("/api/mcps", handleUIMCPs)
 	mux.HandleFunc("/api/skills", handleUISkills)
-	return http.Serve(ln, mux)
+
+	hosts := map[string]bool{
+		fmt.Sprintf("localhost:%d", port): true,
+		fmt.Sprintf("127.0.0.1:%d", port): true,
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hosts[r.Host] {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" && !hosts[strings.TrimPrefix(o, "http://")] {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if ct != "application/json" {
+				http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // uiHTML is the whole client: three panels, fetch calls, zero build step.
