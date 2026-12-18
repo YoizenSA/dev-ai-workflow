@@ -1,8 +1,0 @@
-{
-  "install": [
-    { "id": "vision-bridge", "kind": "vendor-js", "bundle": "vision-bridge", "agents": ["opencode"] },
-    { "id": "orca-status", "kind": "vendor-tui", "bundle": "orca-status", "dir": "orca-status", "retire": ["orca-opencode-status.js"], "agents": ["opencode"] },
-    { "id": "ponytail", "kind": "exec", "flag": "ponytail", "label": "Ponytail", "description": "Lazy-senior mode: YAGNI / stdlib (OpenCode plugin or Claude marketplace)", "agents": ["opencode",  "claude-code"], "remove": "@dietrichgebert/ponytail", "marketplace": "DietrichGebert/ponytail", "plugin": "ponytail@ponytail" },
-    { "id": "trail-build", "kind": "vendor-js", "bundle": "trail-build", "flag": "trail-build", "label": "Trail auto-build", "retire": ["graft-build.js"], "description": "Builds the trail graph once for a repo that has never had one. Trail keeps an existing graph fresh on its own; this only covers the first build.", "agents": ["opencode"] }
-  ]
-}

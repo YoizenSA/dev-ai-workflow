@@ -27,10 +27,6 @@ type applyOpts struct {
 	Mode applyMode
 
 	Opts            gentlai.InstallOptions
-	InstallPonytail bool
-	InstallTrailBld bool
-	// OptionalFlags: manifest flags without a dedicated field.
-	OptionalFlags   map[string]bool
 	OverwriteAgents bool
 
 	// RestartOpenCode stops running OpenCode servers so they reload the
@@ -190,9 +186,9 @@ func applyManaged(o applyOpts) applyResult {
 	steps.next("Configuring TokenBank providers")
 	reapplyTokenBank(o.Opts.DryRun)
 
-	// ── plugins + MCP + CLIs ──────────────────────────────────────────────
-	steps.next("Installing plugins + MCP + companion CLIs")
-	installPluginsForAgents(agents, o.Opts.DryRun, o.InstallPonytail, o.InstallTrailBld, o.OptionalFlags)
+	// ── MCP + CLIs ────────────────────────────────────────────────────────
+	steps.next("Installing MCP + companion CLIs")
+	installPluginsForAgents(agents, o.Opts.DryRun)
 
 	// ── version file ──────────────────────────────────────────────────────
 	steps.next("Refreshing version info")

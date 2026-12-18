@@ -88,13 +88,6 @@ jobs:
           go-version: "1.26"
           cache-dependency-path: ywai/go.sum
 
-      # bun is required by prepare-embedded.sh to bundle the opencode plugins.
-      # Without it the embedded plugins dir ships without them.
-      # See scripts/prepare-embedded.sh.
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
       - name: Prepare embedded data
         run: bash scripts/prepare-embedded.sh
 

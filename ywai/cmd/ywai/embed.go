@@ -21,11 +21,6 @@ func init() {
 		sub, _ := fs.Sub(embeddedFS, "embedded_data/agents")
 		return sub
 	}
-	pluginsFS := func() fs.FS {
-		sub, _ := fs.Sub(embeddedFS, "embedded_data/plugins")
-		return sub
-	}
 	config.RegisterEmbeddedProviders(skillsFS)
 	config.RegisterEmbeddedAgents(agentsFS)
-	config.RegisterEmbeddedPlugins(pluginsFS)
 }

@@ -64,8 +64,6 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	urlFlag, _ := cmd.Flags().GetString("url")
 	keyFlag, _ := cmd.Flags().GetString("key")
-	ponytailFlag, _ := cmd.Flags().GetBool("ponytail")
-	trailBuildFlag, _ := cmd.Flags().GetBool("trail-build")
 	modelFlag, _ := cmd.Flags().GetString("model")
 	modelFlag = strings.TrimSpace(modelFlag)
 
@@ -165,8 +163,6 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 	result := applyManaged(applyOpts{
 		Mode:            mode,
 		Opts:            gentlai.InstallOptions{AgentName: agentFlagOf(cmd), DryRun: dryRun},
-		InstallPonytail: ponytailFlag,
-		InstallTrailBld: trailBuildFlag,
 		OverwriteAgents: true,
 		RestartOpenCode: true,
 	})
@@ -258,8 +254,6 @@ skills, agent profiles, TokenBank providers, plugins and MCPs.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		beta, _ := cmd.Flags().GetBool("beta")
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
-		ponytailFlag, _ := cmd.Flags().GetBool("ponytail")
-		trailBuildFlag, _ := cmd.Flags().GetBool("trail-build")
 
 		fmt.Println("=== ywai update ===")
 		if dryRun {
@@ -293,8 +287,6 @@ skills, agent profiles, TokenBank providers, plugins and MCPs.`,
 		result := applyManaged(applyOpts{
 			Mode:            applyUpdate,
 			Opts:            gentlai.InstallOptions{AgentName: agentFlagOf(cmd), DryRun: dryRun},
-			InstallPonytail: ponytailFlag,
-			InstallTrailBld: trailBuildFlag,
 			OverwriteAgents: true,
 			RestartOpenCode: true,
 		})
@@ -540,8 +532,6 @@ configuration.`,
 			result := applyManaged(applyOpts{
 				Mode:            applyUpdate,
 				Opts:            gentlai.InstallOptions{DryRun: false},
-				InstallPonytail: true,
-				InstallTrailBld: false,
 				OverwriteAgents: false,
 				RestartOpenCode: true,
 			})
@@ -1066,8 +1056,6 @@ func init() {
 		c.Flags().Bool("dry-run", false, "print what would happen without changing anything")
 		c.Flags().String("url", "", "TokenBank URL (default: "+DefaultTokenBankURL+")")
 		c.Flags().String("key", "", "TokenBank API key (prefer the prompt or YWAI_TOKENBANK_KEY)")
-		c.Flags().Bool("ponytail", true, "install ponytail (YAGNI / minimal-code plugin; --ponytail=false to skip)")
-		c.Flags().Bool("trail-build", false, "install the trail-build opencode plugin (first graph build)")
 		c.Flags().String("model", "", "TokenBank model id to set as OpenCode's default model")
 	}
 	// Legacy install-only flags, accepted as deprecated no-ops for one release.
@@ -1085,8 +1073,14 @@ func init() {
 	updateCmd.Flags().Bool("beta", false, "update to the latest beta (prerelease)")
 	updateCmd.Flags().StringP("agent", "a", "", "re-apply for a specific agent only")
 	updateCmd.Flags().Bool("dry-run", false, "print what would happen without changing anything")
-	updateCmd.Flags().Bool("ponytail", true, "re-install ponytail (--ponytail=false to skip)")
-	updateCmd.Flags().Bool("trail-build", false, "re-install the trail-build plugin")
+	// ywai installs no OpenCode plugins anymore; the old toggles stay as hidden
+	// no-ops so existing scripts passing them keep working.
+	for _, c := range []*cobra.Command{setupCmd, installCmd, updateCmd} {
+		for _, f := range []string{"ponytail", "trail-build"} {
+			c.Flags().Bool(f, false, "deprecated: no-op")
+			_ = c.Flags().MarkHidden(f)
+		}
+	}
 
 	skillsCmd.AddCommand(skillsSyncCmd)
 	skillsSyncCmd.Flags().Bool("apply", false, "update clean skills to upstream HEAD (repo checkout only)")

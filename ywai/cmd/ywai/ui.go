@@ -294,15 +294,13 @@ func handleUIConfig(w http.ResponseWriter, r *http.Request) {
 			"tokenbank_url":         cfg.TokenBankURL,
 			"tokenbank_key_set":     cfg.TokenBankAPIKey != "",
 			"claude_code_tokenbank": cfg.ClaudeCodeTokenBank,
-			"vision_model":          cfg.VisionModel,
 			"mcp":                   cfg.EffectiveMCP(),
 		})
 	case http.MethodPut, http.MethodPost:
 		var body struct {
-			TokenBankURL        string  `json:"tokenbank_url"`
-			TokenBankAPIKey     string  `json:"tokenbank_api_key"`
-			ClaudeCodeTokenBank *bool   `json:"claude_code_tokenbank"`
-			VisionModel         *string `json:"vision_model"`
+			TokenBankURL        string `json:"tokenbank_url"`
+			TokenBankAPIKey     string `json:"tokenbank_api_key"`
+			ClaudeCodeTokenBank *bool  `json:"claude_code_tokenbank"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
@@ -321,9 +319,6 @@ func handleUIConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.ClaudeCodeTokenBank != nil {
 			cfg.ClaudeCodeTokenBank = *body.ClaudeCodeTokenBank
-		}
-		if body.VisionModel != nil {
-			cfg.VisionModel = strings.TrimSpace(*body.VisionModel)
 		}
 		if err := config.SaveConfig(cfg); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})

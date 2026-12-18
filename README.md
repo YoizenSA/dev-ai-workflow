@@ -68,8 +68,6 @@ one release), together with `ywai tokenbank setup|configure` and `ywai serve`.
 | `--dry-run` | Preview changes without applying |
 | `--url` | TokenBank URL (default: `https://tokenbank.local.ysocial.net`) |
 | `--key` | TokenBank API key (prefer the hidden prompt or `YWAI_TOKENBANK_KEY`) |
-| `--ponytail` | Install ponytail (YAGNI / minimal-code plugin); default on (`--ponytail=false` to skip) |
-| `--trail-build` | Also install the trail-build plugin (first trail graph build) |
 
 ### Configuration
 
@@ -81,7 +79,6 @@ tokenbank_url: https://tokenbank.local.ysocial.net
 tokenbank_api_key: <your-key>
 agents: []                     # empty = auto-detect
 mcp: [engram, trail, context7] # installed MCP servers
-vision_model: ""               # vision-bridge model preference (empty = auto)
 claude_code_tokenbank: false   # opt-in: use TokenBank for Claude Code too
 ```
 

@@ -174,7 +174,7 @@ func TestCleanWorkflowsRemovesJsonAndExports(t *testing.T) {
 // TestCleanRetiredPluginsKeepsActive pins Q7: retired plugin bundles, entries,
 // command, skill and key file are removed; trail-build and other active plugins
 // stay.
-func TestCleanRetiredPluginsKeepsActive(t *testing.T) {
+func TestCleanRetiredPluginsKeepsUserPlugins(t *testing.T) {
 	home := t.TempDir()
 	repo := t.TempDir()
 	oc := filepath.Join(home, ".config", "opencode")
@@ -197,6 +197,10 @@ func TestCleanRetiredPluginsKeepsActive(t *testing.T) {
 	mustWrite(t, filepath.Join(oc, "commands", "advisor.md"), "x")
 	mustWrite(t, filepath.Join(home, ".agents", "skills", "jev-gate", "SKILL.md"), "x")
 	mustWrite(t, filepath.Join(home, ".ywai", "jev-gate.json"), `{"apiKey":"k"}`)
+	seeded := filepath.Join(home, ".ywai", "plugins")
+	mustWrite(t, filepath.Join(seeded, "vision-bridge.js"), "x")
+	mustWrite(t, filepath.Join(seeded, "trail-build.js"), "x")
+	mustWrite(t, filepath.Join(seeded, "tui", "orca-status.tsx"), "x")
 
 	mustWrite(t, filepath.Join(oc, "opencode.json"), `{
   "plugins": [
@@ -228,43 +232,37 @@ func TestCleanRetiredPluginsKeepsActive(t *testing.T) {
 		filepath.Join(oc, "commands", "advisor.md"),
 		filepath.Join(home, ".agents", "skills", "jev-gate"),
 		filepath.Join(home, ".ywai", "jev-gate.json"),
+		filepath.Join(plugins, "trail-build.js"),
+		filepath.Join(plugins, "vision-bridge.js"),
+		filepath.Join(plugins, "orca-status"),
+		filepath.Join(seeded, "vision-bridge.js"),
+		filepath.Join(seeded, "trail-build.js"),
+		filepath.Join(seeded, "tui", "orca-status.tsx"),
 	} {
 		if exists(p) {
 			t.Errorf("%s should have been removed", p)
 		}
 	}
-	for _, p := range []string{
-		filepath.Join(plugins, "trail-build.js"),
-		filepath.Join(plugins, "vision-bridge.js"),
-		filepath.Join(plugins, "orca-status", "index.tsx"),
-		filepath.Join(plugins, "user-plugin.js"),
-	} {
-		if !exists(p) {
-			t.Errorf("%s must be kept", p)
-		}
+	if !exists(filepath.Join(plugins, "user-plugin.js")) {
+		t.Error("user plugin must be kept")
 	}
 
 	root := readJSON(t, filepath.Join(oc, "opencode.json"))
 	got := toStrings(root["plugins"])
-	want := []string{
-		"/home/u/.config/opencode/plugins/trail-build.js",
-		"/home/u/.config/opencode/plugins/vision-bridge.js",
-		"/home/u/.config/opencode/plugins/orca-status",
-	}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("opencode.json plugins = %v, want %v", got, want)
+	if len(got) != 0 {
+		t.Errorf("opencode.json plugins = %v, want none", got)
 	}
 	if root["model"] != "keep-me" {
 		t.Error("unrelated opencode.json key lost")
 	}
 
 	cli := readJSON(t, filepath.Join(oc, "cli.json"))
-	if got := toStrings(cli["plugins"]); len(got) != 1 || got[0] != "/x/plugins/orca-status" {
-		t.Errorf("cli.json plugins = %v, want orca-status only", got)
+	if got := toStrings(cli["plugins"]); len(got) != 0 {
+		t.Errorf("cli.json plugins = %v, want none", got)
 	}
 	tui := readJSON(t, filepath.Join(oc, "tui.json"))
-	if got := toStrings(tui["plugin"]); len(got) != 1 || got[0] != "/x/plugins/orca-status" {
-		t.Errorf("tui.json plugin = %v, want orca-status only", got)
+	if got := toStrings(tui["plugin"]); len(got) != 0 {
+		t.Errorf("tui.json plugin = %v, want none", got)
 	}
 }
 
@@ -450,10 +448,7 @@ tokenbank_url: https://yaml.example
 	if got["tokenbank_api_key"] != "secret-key" {
 		t.Errorf("tokenbank_api_key = %v, want migrated secret", got["tokenbank_api_key"])
 	}
-	if got["vision_model"] != "keep-me" {
-		t.Errorf("vision_model = %v", got["vision_model"])
-	}
-	for _, retired := range []string{"role_defaults", "active_orchestrator_profile", "provider", "default_mcp"} {
+	for _, retired := range []string{"vision_model", "role_defaults", "active_orchestrator_profile", "provider", "default_mcp"} {
 		if _, ok := got[retired]; ok {
 			t.Errorf("retired key %q survived in config.yaml", retired)
 		}

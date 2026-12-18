@@ -15,7 +15,6 @@ tokenbank_url: https://tokenbank.local.ysocial.net
 tokenbank_api_key: <tu-key>
 agents: []                      # vacío = autodetección
 mcp: [engram, trail, context7]  # MCPs instalados
-vision_model: ""                # preferencia de vision-bridge (vacío = auto)
 claude_code_tokenbank: false    # opt-in: TokenBank también para Claude Code
 ```
 
@@ -25,7 +24,6 @@ claude_code_tokenbank: false    # opt-in: TokenBank también para Claude Code
 | `tokenbank_api_key` | API key (se oculta con `ywai doctor`) |
 | `agents` | Agentes que ywai gestiona; vacío = detectar |
 | `mcp` | MCPs instalados; vacío/ausente = defaults (`engram`, `trail`, `context7`) |
-| `vision_model` | Modelo que vision-bridge usa para analizar imágenes |
 | `claude_code_tokenbank` | Si `true`, setup escribe el env de Claude Code; al quitarlo se restauran los valores anteriores |
 
 Editá el archivo a mano o desde `ywai ui`. Los valores viejos

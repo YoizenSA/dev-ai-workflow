@@ -158,7 +158,6 @@ Gotchas learned the hard way:
 | `--agent, -a` | Specific agent (auto-detects if omitted) |
 | `--dry-run` | Preview changes without applying |
 | `--mcp` | Install Microsoft Learn MCP (for opencode) |
-| `--ponytail` | Install ponytail (YAGNI / minimal-code): OpenCode plugin array + Claude Code marketplace; default on (`--ponytail=false` to skip) |
 
 ---
 

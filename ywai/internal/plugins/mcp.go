@@ -32,16 +32,6 @@ func ywaiClaudeMCPIDs() []string {
 	ids := []string{"engram", "trail", "mcp-vision"}
 	ids = append(ids, config.DefaultMCPs...)
 	ids = append(ids, config.OptInMCPs...)
-	for _, e := range embeddedDefaults() {
-		if e.Kind != KindMCP {
-			continue
-		}
-		id := e.Catalog
-		if id == "" {
-			id = e.ID
-		}
-		ids = append(ids, id)
-	}
 	return append(ids, config.RetiredMCPServers...)
 }
 
@@ -240,14 +230,6 @@ func catalogEntry(id string) (mcppkg.CatalogEntry, error) {
 	return entry, nil
 }
 
-// checkCatalogID reports whether a catalog id is known.
-func checkCatalogID(id string) error {
-	if _, ok := mcppkg.CatalogByID(id); !ok {
-		return fmt.Errorf("unknown MCP catalog id %q", id)
-	}
-	return nil
-}
-
 // InstallCatalogMCP merges one catalog server into the agent's config,
 // writing the shape each format reads. Local servers split their argv into
 // command + args on claude-code/pi and keep the full argv on opencode;
@@ -288,8 +270,7 @@ func argvAny(argv []string) []any {
 }
 
 // RemoveVisionMCP removes the legacy mcp-vision MCP server entry from the
-// agent's config. Vision for text-only models is handled by the vision-bridge
-// OpenCode plugin, not an MCP server.
+// agent's config.
 func RemoveVisionMCP(configPath, agentName string) error {
 	configPath = MCPConfigPath(agentName, configPath)
 	root, err := config.ReadJSONC(configPath)

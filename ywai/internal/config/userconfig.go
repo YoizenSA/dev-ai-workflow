@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -17,14 +16,9 @@ var DefaultMCPs = []string{"engram", "trail", "context7", "browse"}
 // never installed silently; `mcp add` or the UI turn them on.
 var OptInMCPs = []string{"grafana", "jam", "chrome-devtools"}
 
-// DefaultVisionModel is intentionally empty: vision-bridge resolves the default
-// from TokenBank's live vision-capable model catalog at runtime.
-const DefaultVisionModel = ""
-
 // UserConfig is the single ywai configuration file (~/.ywai/config.yaml).
 // After the simplification it carries only what setup/ui need: TokenBank
-// credentials, which agents ywai manages, the enabled MCP servers, the
-// vision-bridge model preference, and the Claude Code opt-in.
+// credentials, which agents ywai manages, the enabled MCP servers, and the Claude Code opt-in.
 type UserConfig struct {
 	// Agents is an explicit list of agents ywai should manage.
 	// When non-empty, ywai will only operate on these agents instead of auto-detecting.
@@ -38,11 +32,6 @@ type UserConfig struct {
 	// TokenBank proxy configuration
 	TokenBankURL    string `yaml:"tokenbank_url,omitempty" json:"tokenbank_url,omitempty"`
 	TokenBankAPIKey string `yaml:"tokenbank_api_key,omitempty" json:"tokenbank_api_key,omitempty"`
-
-	// VisionModel is the default vision model used by vision-bridge. It is any
-	// model OpenCode knows, as "provider/model" or a bare model id resolved
-	// against OpenCode's catalog. Empty means "first vision-capable model".
-	VisionModel string `yaml:"vision_model,omitempty" json:"vision_model,omitempty"`
 
 	// ClaudeCodeTokenBank opts Claude Code into TokenBank: setup writes
 	// ANTHROPIC_* env into ~/.claude/settings.json (replacing the Claude
@@ -61,7 +50,6 @@ type userConfigYAML struct {
 	MCP                 *[]string `yaml:"mcp,omitempty"`
 	TokenBankURL        string    `yaml:"tokenbank_url,omitempty"`
 	TokenBankAPIKey     string    `yaml:"tokenbank_api_key,omitempty"`
-	VisionModel         string    `yaml:"vision_model,omitempty"`
 	ClaudeCodeTokenBank bool      `yaml:"claude_code_tokenbank,omitempty"`
 	DefaultModel        string    `yaml:"default_model,omitempty"`
 }
@@ -70,8 +58,8 @@ type userConfigYAML struct {
 func (c UserConfig) MarshalYAML() (any, error) {
 	out := userConfigYAML{
 		Agents: c.Agents, TokenBankURL: c.TokenBankURL, TokenBankAPIKey: c.TokenBankAPIKey,
-		VisionModel: c.VisionModel, ClaudeCodeTokenBank: c.ClaudeCodeTokenBank,
-		DefaultModel: c.DefaultModel,
+		ClaudeCodeTokenBank: c.ClaudeCodeTokenBank,
+		DefaultModel:        c.DefaultModel,
 	}
 	if c.MCP != nil {
 		mcp := c.MCP
@@ -88,8 +76,8 @@ func (c *UserConfig) UnmarshalYAML(node *yaml.Node) error {
 	}
 	*c = UserConfig{
 		Agents: in.Agents, TokenBankURL: in.TokenBankURL, TokenBankAPIKey: in.TokenBankAPIKey,
-		VisionModel: in.VisionModel, ClaudeCodeTokenBank: in.ClaudeCodeTokenBank,
-		DefaultModel: in.DefaultModel,
+		ClaudeCodeTokenBank: in.ClaudeCodeTokenBank,
+		DefaultModel:        in.DefaultModel,
 	}
 	if in.MCP != nil {
 		c.MCP = append([]string{}, (*in.MCP)...)
@@ -157,20 +145,4 @@ func SaveConfig(config *UserConfig) error {
 // DefaultConfig returns a default configuration
 func DefaultConfig() *UserConfig {
 	return &UserConfig{}
-}
-
-// GetVisionModel returns the configured vision model preference,
-// or empty when unset. Strips a provider prefix (e.g. "opencode-admin/mimo-v2.5"
-// → "mimo-v2.5") so the value is a bare TokenBank model id. An empty return means
-// vision-bridge should resolve the default from TokenBank's vision catalog.
-func (c *UserConfig) GetVisionModel() string {
-	raw := ""
-	if c != nil {
-		raw = c.VisionModel
-	}
-	raw = strings.TrimSpace(raw)
-	if i := strings.LastIndex(raw, "/"); i >= 0 && i+1 < len(raw) {
-		return raw[i+1:]
-	}
-	return raw
 }

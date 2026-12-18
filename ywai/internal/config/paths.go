@@ -40,10 +40,6 @@ func DataAgentsDir() string {
 	return filepath.Join(DataDir(), AgentsDirName)
 }
 
-func DataPluginsDir() string {
-	return filepath.Join(DataDir(), PluginsDirName)
-}
-
 // OpenCodeConfigDir returns the active OpenCode configuration directory. It
 // honors OPENCODE_CONFIG_DIR, which hosts such as Orca set when they launch
 // OpenCode with an isolated configuration. Otherwise it honors XDG_CONFIG_HOME
@@ -242,10 +238,6 @@ func SkillsSourceDir() string {
 
 func AgentsSourceDir() string {
 	return findSourceDir(AgentsDirName)
-}
-
-func PluginsSourceDir() string {
-	return findSourceDir(PluginsDirName)
 }
 
 // findSourceDir locates a source directory (skills/).

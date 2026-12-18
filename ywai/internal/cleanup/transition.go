@@ -32,7 +32,6 @@ var allowedConfigKeys = []string{
 	"tokenbank_api_key",
 	"agents",
 	"mcp",
-	"vision_model",
 	"claude_code_tokenbank",
 }
 
@@ -381,6 +380,12 @@ var retiredPluginNames = map[string]bool{
 	"jev-compaction":           true,
 	"ywai-logo":                true,
 	"tui-logo":                 true,
+	// ywai installs no OpenCode plugins anymore (vision, trail and Orca
+	// status bundles included).
+	"vision-bridge": true,
+	"trail-build":   true,
+	"graft-build":   true,
+	"orca-status":   true,
 }
 
 func isRetiredPluginEntry(text string) bool {
@@ -409,8 +414,8 @@ func isRetiredPluginEntry(text string) bool {
 }
 
 // cleanRetiredPlugins removes the plugin bundles, config entries, command,
-// skill and key file of retired ywai plugins (Q7). Active plugins such as
-// trail-build stay untouched.
+// skill and key file of retired ywai plugins (Q7). ywai ships no plugins
+// anymore, so every bundle it ever vendored is retired; user plugins stay.
 func (c *collector) cleanRetiredPlugins(home, ocDir string) {
 	pluginsDir := filepath.Join(ocDir, "plugins")
 	for _, rel := range []string{
@@ -420,6 +425,10 @@ func (c *collector) cleanRetiredPlugins(home, ocDir string) {
 		"jev-gate.js",
 		"jev-compaction.js",
 		"ywai-logo",
+		"vision-bridge.js",
+		"trail-build.js",
+		"graft-build.js",
+		"orca-status",
 	} {
 		c.removePath(filepath.Join(pluginsDir, rel), "retired ywai plugin")
 	}
@@ -434,6 +443,9 @@ func (c *collector) cleanRetiredPlugins(home, ocDir string) {
 		"jev-compaction.js",
 		"jev-gate-skill",
 		filepath.Join("tui", "ywai-logo.tsx"),
+		"vision-bridge.js",
+		"trail-build.js",
+		filepath.Join("tui", "orca-status.tsx"),
 	} {
 		c.removePath(filepath.Join(seeded, rel), "seeded retired plugin")
 	}

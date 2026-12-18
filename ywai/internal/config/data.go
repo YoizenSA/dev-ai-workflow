@@ -11,23 +11,10 @@ import (
 )
 
 var (
-	getEmbeddedSkillsFS  func() fs.FS
-	getEmbeddedAgentsFS  func() fs.FS
-	getEmbeddedPluginsFS func() fs.FS
-	fsMutex              sync.Mutex
+	getEmbeddedSkillsFS func() fs.FS
+	getEmbeddedAgentsFS func() fs.FS
+	fsMutex             sync.Mutex
 )
-
-// VisionBridgeBundleName is the filename of the vision-bridge opencode plugin
-// that auto-routes images through TokenBank vision for text-only models.
-const VisionBridgeBundleName = "vision-bridge.js"
-
-// TrailBuildBundleName is the filename of the trail-build opencode plugin
-// bundle.
-const TrailBuildBundleName = "trail-build.js"
-
-// OrcaStatusBundleName is the Orca pane-status bridge TUI plugin (plain .tsx).
-// It replaces the server plugin Orca deploys, which cannot tell panes apart.
-const OrcaStatusBundleName = "orca-status.tsx"
 
 func EnsureDataDir() error {
 	fsMutex.Lock()
@@ -75,10 +62,6 @@ func RegisterEmbeddedProviders(skillsFS func() fs.FS) {
 
 func RegisterEmbeddedAgents(agentsFS func() fs.FS) {
 	getEmbeddedAgentsFS = agentsFS
-}
-
-func RegisterEmbeddedPlugins(pluginsFS func() fs.FS) {
-	getEmbeddedPluginsFS = pluginsFS
 }
 
 func SeedAgentsFrom(repoRoot string) error {
@@ -174,77 +157,6 @@ func SeedSkillsFromEmbedded() error {
 		"  Reinstall with:\n" +
 		"    macOS/Linux: curl -fsSL https://github.com/YoizenSA/dev-ai-workflow/releases/latest/download/install.sh | bash\n" +
 		"    Source:      cd ywai && bash scripts/prepare-embedded.sh && go install -tags embedded ./cmd/ywai")
-}
-
-// SeedPluginsFromEmbedded extracts the embedded plugin bundles (flat .js files
-// and TUI plugin sources) into DataPluginsDir so source-less binaries can
-// install them.
-func SeedPluginsFromEmbedded() error {
-	if err := os.MkdirAll(DataPluginsDir(), 0o755); err != nil {
-		return fmt.Errorf("failed to create data plugins directory: %w", err)
-	}
-
-	if fn := getEmbeddedPluginsFS; fn != nil {
-		if fsys := fn(); fsys != nil {
-			count := 0
-			if err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
-				if err == nil && !d.IsDir() {
-					count++
-				}
-				return nil
-			}); err != nil {
-				return fmt.Errorf("failed to walk embedded plugins: %w", err)
-			}
-			if count > 0 {
-				if err := extractFS(fsys, ".", DataPluginsDir()); err != nil {
-					return fmt.Errorf("failed to extract embedded plugins: %w", err)
-				}
-				return nil
-			}
-		}
-	}
-
-	return fmt.Errorf("no embedded plugins data available")
-}
-
-// resolvePluginSource is the shared resolution order for a plugin bundle:
-// source checkout, seeded copy, embedded FS seeded on demand.
-func resolvePluginSource(relPath, missing string) (string, error) {
-	// 1. Source checkout: ywai/plugins/<relPath>
-	src := filepath.Join(PluginsSourceDir(), relPath)
-	if _, err := os.Stat(src); err == nil {
-		return src, nil
-	}
-
-	// 2. Already seeded to the data dir.
-	seeded := filepath.Join(DataPluginsDir(), relPath)
-	if _, err := os.Stat(seeded); err == nil {
-		return seeded, nil
-	}
-
-	// 3. Seed from embedded FS, then re-check.
-	if err := SeedPluginsFromEmbedded(); err == nil {
-		if _, err := os.Stat(seeded); err == nil {
-			return seeded, nil
-		}
-	}
-
-	return "", fmt.Errorf("%s not found; rebuild embedded data with `bun` available (cd ywai && bash scripts/prepare-embedded.sh)", missing)
-}
-
-// VisionBridgeBundlePath resolves the path to the bundled vision-bridge plugin JS.
-func VisionBridgeBundlePath() (string, error) {
-	return resolvePluginSource(filepath.Join("vision-bridge", "dist", VisionBridgeBundleName), "vision-bridge plugin bundle")
-}
-
-// TrailBuildBundlePath resolves the path to the bundled trail-build plugin JS.
-func TrailBuildBundlePath() (string, error) {
-	return resolvePluginSource(filepath.Join("trail-build", "dist", TrailBuildBundleName), "trail-build plugin bundle")
-}
-
-// OrcaStatusBundlePath resolves the Orca status bridge source.
-func OrcaStatusBundlePath() (string, error) {
-	return resolvePluginSource(filepath.Join("tui", OrcaStatusBundleName), "orca status plugin")
 }
 
 func extractFS(fsys fs.FS, srcDir, dstDir string) error {

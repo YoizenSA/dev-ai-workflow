@@ -485,37 +485,14 @@ func reseedData() {
 			fmt.Println("  Agent profiles re-seeded from embedded.")
 		}
 	}
-
-	// Reseed plugin bundles. The resolvers in config/data.go only seed when the
-	// bundle is missing, so an upgrade used to keep serving the copy the first
-	// install wrote.
-	if err := config.SeedPluginsFromEmbedded(); err != nil {
-		// Not fatal — a source checkout resolves bundles from plugins/*/dist.
-	} else {
-		fmt.Println("  Plugin bundles re-seeded from embedded.")
-	}
 }
 
-// installPluginsForAgents installs the ywai plugins (manifest), the selected
+// installPluginsForAgents installs the selected
 // MCP servers, and the companion CLIs (`ado`, `trail`) for every detected
 // agent. Q5 policy: defaults engram/trail/context7; opt-ins via config.
-func installPluginsForAgents(agents []agent.Agent, dryRun bool, ponytail bool, trailBuild bool, optionalFlags map[string]bool) {
+func installPluginsForAgents(agents []agent.Agent, dryRun bool) {
 	agentSettingsPaths := agent.SettingsPaths()
 	var done []string
-
-	// Resolve the install policy once: the ~/.ywai/plugins.json override when
-	// valid, the embedded manifest otherwise. Warnings surface a bad override.
-	mf, manifestWarnings := plugins.LoadManifest()
-	for _, w := range manifestWarnings {
-		fmt.Printf("  Warning: %v\n", w)
-	}
-	// Flags with a dedicated toggle first; optionalFlags carries the rest.
-	flags := map[string]bool{}
-	for k, v := range optionalFlags {
-		flags[k] = v
-	}
-	flags["ponytail"] = ponytail
-	flags["trail-build"] = trailBuild
 
 	for _, a := range agents {
 		// Plugin/MCP handling covers the config formats ywai writes entries
@@ -560,30 +537,9 @@ func installPluginsForAgents(agents []agent.Agent, dryRun bool, ponytail bool, t
 			fmt.Printf("  [%s] Removed retired MCP(s): %s\n", a.Name, strings.Join(removed, ", "))
 		}
 
-		// Remove legacy mcp-vision MCP (replaced by vision-bridge plugin).
+		// Remove the legacy mcp-vision MCP.
 		if err := plugins.RemoveVisionMCP(configPath, a.Name); err != nil {
 			fmt.Printf("  [%s] Warning: failed to remove mcp-vision MCP: %v\n", a.Name, err)
-		}
-
-		// What installs is policy, not code: the manifest (~/.ywai/plugins.json
-		// override, embedded default otherwise) decides per id, agent and flag.
-		for _, r := range plugins.RunManifest(mf, a.Name, configPath, flags) {
-			switch {
-			case r.Err != nil:
-				fmt.Printf("  [%s] Warning: failed to install %s: %v\n", a.Name, r.ID, r.Err)
-			}
-		}
-
-		// Orca runs OpenCode from its own config dir and redeploys the legacy
-		// status plugin there, so retire it and install the bridge there too.
-		if a.Name == "opencode" {
-			if orcaCfg := plugins.OrcaSharedConfigPath(); orcaCfg != "" {
-				for _, r := range plugins.RunManifest(plugins.Manifest{Install: []plugins.ManifestEntry{{ID: "orca-status"}}}, a.Name, orcaCfg, flags) {
-					if r.Err != nil {
-						fmt.Printf("  [%s] Warning: Orca status bridge: %v\n", a.Name, r.Err)
-					}
-				}
-			}
 		}
 
 		// Selected MCP servers (defaults + opt-ins from config) into this
