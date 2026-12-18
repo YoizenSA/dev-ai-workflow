@@ -80,251 +80,400 @@ func uiHandler(port int) http.Handler {
 	})
 }
 
-// uiHTML is the whole client: three panels, fetch calls, zero build step.
+// uiHTML is the whole client: four guided steps, fetch calls, zero build step.
 const uiHTML = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ywai</title>
+<title>ywai setup</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#1a0f1f;--card:#2a1b31;--ink:#fff;--mut:#c9bcd4;--rose:#ff8fa3;--dusk:#8f7aa8;--line:#3a2a44}
+:root{color-scheme:dark;--bg:#1a0f1f;--card:#2a1b31;--ink:#fff;--mut:#d3c7dc;--rose:#ff8fa3;--dusk:#a996c0;--line:#4a3756;--well:#120a16;--good:#9be7b4}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
-main{max-width:980px;margin:0 auto;padding:40px 20px 80px}
-h1{font:300 clamp(34px,6vw,52px)/1.05 "Inter Tight",system-ui,sans-serif;margin:0 0 8px}
+main{max-width:860px;margin:0 auto;padding:40px 18px 80px}
+h1{font:300 clamp(32px,6vw,50px)/1.05 "Inter Tight",system-ui,sans-serif;margin:0 0 8px}
 h1 b{color:var(--rose);font-weight:600}
-.lead{color:var(--mut);margin:0 0 32px}
-h2{font:600 22px/1.2 "Inter Tight",system-ui,sans-serif;margin:0 0 14px}
-section{background:var(--card);border-radius:14px;padding:22px;margin-bottom:18px}
-label{display:block;color:var(--mut);font-size:14px;margin:12px 0 6px}
-input[type=text],input[type=password],select{width:100%;font:16px Inter,system-ui;padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:#120a16;color:var(--ink)}
-input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
-.check{display:flex;gap:10px;align-items:center;margin:14px 0;color:var(--mut)}
-.check input{width:20px;height:20px;accent-color:var(--rose)}
-button{margin-top:8px;background:var(--rose);color:#1a0f1f;border:0;border-radius:8px;padding:12px 20px;min-height:44px;font:600 15px Inter,system-ui;cursor:pointer}
-.status{display:inline-block;margin-left:12px;font-size:14px}
-.ok{color:#9be7b4}.err{color:var(--rose)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-.mcp{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:10px;background:#120a16;cursor:pointer}
-.mcp input{margin-top:3px;width:18px;height:18px;accent-color:var(--rose)}
-.mcpfields{padding:4px 12px 12px}.mcpfields input{width:100%;margin-bottom:6px}
-.mcp b{display:block}.mcp span{color:var(--mut);font-size:13px}
-.tag{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:99px;font-size:12px;background:var(--line);color:var(--mut)}
-.tag.default{background:var(--rose);color:#1a0f1f}
+.lead{color:var(--mut);margin:0 0 28px}
+section{background:var(--card);border-radius:14px;padding:22px;margin-bottom:18px;border:2px solid transparent}
+section.todo{border-color:var(--rose)}
+.head{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.num{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--line);font:600 18px "Inter Tight",system-ui}
+section.done .num{background:var(--good);color:#10301c}
+h2{font:600 22px/1.2 "Inter Tight",system-ui,sans-serif;margin:0;flex:1}
+.badge{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--line);color:var(--mut)}
+section.done .badge{background:#1f4a2e;color:var(--good)}
+section.todo .badge{background:#5a2433;color:#ffd0d9}
+.why{color:var(--mut);margin:0 0 14px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+.hint{display:block;color:var(--mut);font-size:14px;margin:0 0 6px}
+.req{color:var(--rose)}
+input[type=text],input[type=password],input[type=url],select{width:100%;font:16px Inter,system-ui;padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--well);color:var(--ink)}
+#key{font-size:18px;padding:14px}
+input.bad{border-color:var(--rose)}
+:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:stretch}.row input{flex:1}
+.check{display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-weight:400}
+.check input{flex:none;width:22px;height:22px;margin-top:1px;accent-color:var(--rose)}
+button{background:var(--rose);color:#1a0f1f;border:0;border-radius:8px;padding:12px 20px;min-height:44px;font:600 15px Inter,system-ui;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.6;cursor:wait}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.msg{font-size:15px}
+.msg.ok{color:var(--good)}.msg.err{color:#ffb3c1}
+.msg details{font-size:13px;color:var(--mut);margin-top:4px}
+.msg details code{display:block;overflow-wrap:anywhere}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes s{to{transform:rotate(360deg)}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.tool{background:var(--well);border-radius:10px;border:1px solid var(--line)}
+.tool.on{border-color:var(--rose)}
+.tool>label{display:flex;gap:10px;align-items:flex-start;margin:0;padding:14px;cursor:pointer;font-weight:400}
+.tool>label input{flex:none;width:20px;height:20px;margin-top:2px;accent-color:var(--rose)}
+.tool b{display:block}.tool small{display:block;color:var(--mut);font-size:14px}
+.tool .id{color:var(--dusk);font-size:12px;margin-top:4px}
+.fields{padding:0 14px 14px;border-top:1px solid var(--line)}
+.fields p{margin:10px 0 0;color:#ffd0d9;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{padding:5px 10px;border-radius:6px;background:#120a16;color:var(--mut);font-size:13px}
-.keyset{color:var(--dusk);font-size:13px}
-.chip.dup{color:var(--rose)}
-.dup-row{margin-top:14px;padding:12px;border-radius:10px;background:#120a16}
-.dup-row code{display:block;color:var(--mut);font-size:13px;margin-top:8px;overflow-wrap:anywhere}
-.dup-row button{margin-top:4px;padding:6px 12px;min-height:32px;font-size:13px}
+.chip{padding:5px 10px;border-radius:6px;background:var(--well);color:var(--mut);font-size:13px}
+.status{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px;border-radius:10px;background:var(--well);margin-top:18px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--rose);flex:none}.dot.ok{background:var(--good)}
+details.adv{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+details.adv>summary{cursor:pointer;font-weight:600;padding:6px 0}
+.box{margin-top:12px;padding:12px;border-radius:10px;background:var(--well)}
+.box code{display:block;color:var(--mut);font-size:13px;overflow-wrap:anywhere;margin-top:6px}
+.box button{margin-top:6px;padding:6px 12px;min-height:36px;font-size:14px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:560px;width:calc(100% - 32px)}
+dialog::backdrop{background:#000a}
+dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--well);padding:10px;border-radius:8px;font-size:13px;max-height:40vh;overflow:auto}
+.sr{position:absolute;left:-9999px}
+@media (max-width:520px){main{padding:24px 12px 60px}section{padding:16px}.row{flex-direction:column}}
 </style>
 </head>
 <body>
 <main>
 <h1>ywai <b>setup</b></h1>
-<p class="lead">TokenBank, MCP servers and skills for your AI clients.</p>
+<p class="lead">Four quick steps to connect your AI assistants. Your changes are saved on this computer only.</p>
 
-<section>
-<h2>TokenBank</h2>
-<form id="cfg">
-  <label for="url">URL</label>
-  <input type="text" id="url" placeholder="https://tokenbank.local.ysocial.net">
-  <label for="key">API key <span class="keyset" id="keyset"></span></label>
-  <input type="password" id="key" autocomplete="off" placeholder="Leave empty to keep the stored key">
-  <div class="check"><input type="checkbox" id="claude"><label for="claude" style="margin:0">Use TokenBank for Claude Code too (replaces your Claude login)</label></div>
-  <button type="submit">Save</button><span id="cfgmsg" class="status"></span>
+<section id="s1">
+<div class="head"><span class="num" aria-hidden="true">1</span><h2>Connect your TokenBank key</h2><span class="badge" id="b1">Checking…</span></div>
+<p class="why">Your key lets the AI assistants use the company's AI models. You only need to do this once.</p>
+<form id="cfg" novalidate>
+  <label for="key">Your TokenBank key <span class="req">*</span></label>
+  <span class="hint" id="keyhint">Where do I get it? Open TokenBank in your browser, sign in, go to your profile and copy your API key. Ask your team lead if you can't find it.</span>
+  <div class="row">
+    <input type="password" id="key" autocomplete="off" spellcheck="false" aria-describedby="keyhint keystate" placeholder="Paste your key here">
+    <button type="button" class="ghost" id="showkey" aria-pressed="false">Show</button>
+  </div>
+  <span class="hint" id="keystate"></span>
+  <label class="check" for="claude"><input type="checkbox" id="claude"><span>Also use TokenBank in Claude Code<span class="hint" style="margin:0">Claude Code will use your TokenBank key instead of your personal Claude login.</span></span></label>
+  <details class="adv"><summary>TokenBank address (only change if told to)</summary>
+    <label for="url">TokenBank address</label>
+    <span class="hint">Looks like https://tokenbank.yourcompany.com</span>
+    <input type="url" id="url" placeholder="https://…">
+  </details>
+  <div class="actions"><button type="submit" id="cfgbtn">Save and check</button><span id="cfgmsg" class="msg" role="status" aria-live="polite"></span></div>
 </form>
-<label for="model">Default model (OpenCode)</label>
+<label for="model">Default AI model</label>
+<span class="hint">The model your assistant uses unless you pick another one. You can leave it as it is.</span>
 <select id="model"><option value="">Loading…</option></select>
-<span id="modelmsg" class="status" style="margin:8px 0 0;display:block"></span>
+<div class="actions" style="margin-top:6px"><span id="modelmsg" class="msg" role="status" aria-live="polite"></span></div>
 </section>
 
-<section>
-<h2>MCP servers</h2>
+<section id="s2">
+<div class="head"><span class="num" aria-hidden="true">2</span><h2>Pick the tools your assistant can use</h2><span class="badge" id="b2">Checking…</span></div>
+<p class="why">Tick a tool to turn it on. Some tools need a little information from you; we'll ask for it right there.</p>
 <div class="grid" id="mcps">Loading…</div>
-<span id="mcpmsg" class="status" style="margin:10px 0 0;display:block"></span>
+<div class="actions"><button type="button" id="mcpbtn">Save tools</button><span id="mcpmsg" class="msg" role="status" aria-live="polite"></span></div>
+<div class="status"><span class="dot" id="brdot"></span><span id="browse" style="flex:1">Browser control: checking…</span><button type="button" class="ghost" id="browsebtn" hidden>Fix it</button></div>
+<div class="actions" style="margin-top:6px"><span id="browsemsg" class="msg" role="status" aria-live="polite"></span></div>
 </section>
 
-<section>
-<h2>Browse (OpenCode)</h2>
-<div id="browse">Loading…</div>
-<button type="button" id="browsebtn" style="margin-top:10px">Install / rewire browse</button>
-<span id="browsemsg" class="status" style="margin:10px 0 0;display:block"></span>
+<section id="s3">
+<div class="head"><span class="num" aria-hidden="true">3</span><h2>Skills</h2><span class="badge" id="b3">Checking…</span></div>
+<p class="why">Skills teach your assistant how to do specific jobs. They're installed for you; nothing to do here unless something is flagged.</p>
+<p id="skillsum"></p>
+<div class="chips" id="skills"></div>
+<details class="adv" id="adv"><summary>Advanced: clean up and update skills</summary>
+  <p class="hint">These actions change files on your computer. Each one shows you what will happen and asks before doing anything.</p>
+  <div class="actions"><button type="button" class="ghost" id="standardize">Remove duplicate copies…</button><span id="stdmsg" class="msg" role="status" aria-live="polite"></span></div>
+  <div id="dups"></div>
+  <div class="actions"><button type="button" class="ghost" id="upstream">Check for skill updates</button><span id="upmsg" class="msg" role="status" aria-live="polite"></span></div>
+  <div id="upstreamres"></div>
+</details>
 </section>
 
-<section>
-<h2>Skills</h2>
-<div class="chips" id="skills">Loading…</div>
-<button type="button" id="standardize" style="margin-top:10px">Standardize skills</button>
-<span id="stdmsg" class="status" style="margin:10px 0 0;display:block"></span>
-<button type="button" id="upstream" style="margin-top:10px">Check upstream skills</button>
-<div id="upstreamres"></div>
-<div id="dups"></div>
+<section id="s4">
+<div class="head"><span class="num" aria-hidden="true">4</span><h2>Done</h2><span class="badge" id="b4">Not yet</span></div>
+<p class="why" id="donemsg">Finish the steps above. When every step is green you can close this page and open your AI assistant.</p>
 </section>
 </main>
+
+<dialog id="dlg" aria-labelledby="dlgt">
+  <h2 id="dlgt"></h2><p id="dlgp"></p><pre id="dlgpre"></pre>
+  <div class="actions"><button type="button" id="dlgok">Yes, do it</button><button type="button" class="ghost" id="dlgno">Cancel</button></div>
+</dialog>
+
 <script>
 {
 const $ = id => document.getElementById(id);
-const jget = u => fetch(u).then(r => r.json());
-const jput = (u, body) => fetch(u, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}).then(r => r.json());
-const say = (el, text, ok) => { el.textContent = text; el.className = 'status ' + (ok ? 'ok' : 'err'); };
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e; };
+// api never throws: plain-text errors from the guard become {error}.
+async function api(method, url, body) {
+  try {
+    const opt = {method};
+    if (body !== undefined) { opt.headers = {'Content-Type':'application/json'}; opt.body = JSON.stringify(body); }
+    const r = await fetch(url, opt), t = await r.text();
+    let d; try { d = JSON.parse(t); } catch { d = {error: t.trim() || ('HTTP ' + r.status)}; }
+    if (!r.ok && !d.error) d.error = 'HTTP ' + r.status;
+    return d;
+  } catch (e) { return {error: 'network: ' + e.message}; }
+}
+const human = raw => {
+  const r = String(raw || '').toLowerCase();
+  if (r.startsWith('network')) return 'The setup app is not responding. Make sure "ywai ui" is still running, then reload this page.';
+  if (r.includes('tokenbank not configured')) return 'Add your TokenBank key in step 1 first.';
+  if (r.includes('could not fetch models') || r.includes('401') || r.includes('unauthorized')) return 'TokenBank did not accept that key. Check you copied all of it and try again.';
+  if (r.includes('needs an endpoint url')) return 'This tool needs its web address. Fill it in and try again.';
+  if (r.includes(' needs ')) return 'Some required information is missing. Fill in the fields marked * and try again.';
+  if (r.includes('permission denied')) return "We couldn't write a settings file on your computer (permission denied).";
+  if (r.includes('last copy')) return "That's the only copy of this skill, so it can't be removed.";
+  return 'Something went wrong. Try again; if it keeps happening, send the details below to your team.';
+};
+// say shows a plain message; the raw error stays behind a details toggle.
+function say(m, ok, text, raw) {
+  m.textContent = ''; m.className = 'msg ' + (ok ? 'ok' : 'err');
+  m.append((ok ? '✓ ' : '✗ ') + text);
+  if (raw) m.append(el('details', {}, el('summary', {textContent:'Details'}), el('code', {textContent: String(raw)})));
+}
+// busy disables a button and shows a spinner while fn runs.
+async function busy(btn, label, fn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = '';
+  btn.append(el('span', {className:'spin', ariaHidden:'true'}), label);
+  try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+}
+function confirmDlg(title, text, detail) {
+  $('dlgt').textContent = title; $('dlgp').textContent = text;
+  $('dlgpre').textContent = detail || ''; $('dlgpre').hidden = !detail;
+  const d = $('dlg'); d.showModal(); $('dlgno').focus();
+  return new Promise(res => {
+    const done = v => { d.close(); $('dlgok').onclick = $('dlgno').onclick = d.oncancel = null; res(v); };
+    $('dlgok').onclick = () => done(true); $('dlgno').onclick = () => done(false); d.oncancel = () => done(false);
+  });
+}
+const state = {key:false, tools:true, browse:true, skills:true};
+function step(n, ok, text) { const s = $('s' + n); s.classList.toggle('done', ok); s.classList.toggle('todo', !ok); $('b' + n).textContent = text; }
+function refreshDone() {
+  step(2, state.tools && state.browse, state.tools && state.browse ? 'Done' : 'Needs attention');
+  const all = state.key && state.tools && state.browse;
+  step(4, all, all ? 'All set' : 'Not yet');
+  $('donemsg').textContent = all
+    ? "You're all set. You can close this page and open your AI assistant. Come back any time to change something."
+    : 'Finish the steps marked "Needs attention" above. When every step is green you can close this page.';
+}
+const isURL = v => /^https?:\/\/[^\s/]+\.?[^\s]*$/i.test(v.trim());
+
+// Step 1
+$('showkey').addEventListener('click', () => {
+  const k = $('key'), show = k.type === 'password';
+  k.type = show ? 'text' : 'password'; $('showkey').textContent = show ? 'Hide' : 'Show'; $('showkey').setAttribute('aria-pressed', show);
+});
 async function loadConfig() {
-  const c = await jget('/api/config');
+  const c = await api('GET', '/api/config');
+  if (c.error) { step(1, false, 'Needs attention'); return; }
   $('url').value = c.tokenbank_url || '';
   $('claude').checked = !!c.claude_code_tokenbank;
-  $('keyset').textContent = c.tokenbank_key_set ? '· stored' : '· not set';
+  $('keystate').textContent = c.tokenbank_key_set ? 'A key is already saved. Leave the box empty to keep it, or paste a new one to replace it.' : 'No key saved yet.';
+  $('key').placeholder = c.tokenbank_key_set ? 'Key saved (hidden). Paste a new one to replace it' : 'Paste your key here';
+  return c;
 }
-async function loadMcps() {
-  const rows = await jget('/api/mcps');
-  const el = $('mcps'); el.textContent = '';
-  for (const s of rows) {
-    const card = document.createElement('div'); card.dataset.id = s.id;
-    const row = document.createElement('label'); row.className = 'mcp';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = s.selected; cb.dataset.id = s.id; cb.className = 'mcpsel';
-    const txt = document.createElement('div');
-    const b = document.createElement('b'); b.textContent = s.id;
-    const sp = document.createElement('span'); sp.textContent = s.name || '';
-    const tag = document.createElement('span'); tag.className = 'tag ' + (s.tier || ''); tag.textContent = s.tier || '';
-    txt.append(b, sp, document.createElement('br'), tag);
-    row.append(cb, txt); card.append(row);
-    if (s.url_required || (s.env || []).length) {
-      const f = document.createElement('div'); f.className = 'mcpfields'; f.hidden = !s.selected;
-      const field = (name, label, type, value, ph) => {
-        const l = document.createElement('label'); l.textContent = label;
-        const i = document.createElement('input'); i.type = type; i.autocomplete = 'off'; i.dataset.field = name; i.value = value || ''; i.placeholder = ph || '';
-        f.append(l, i);
-      };
-      if (s.url_required) field('url', 'Endpoint URL (required)', 'url', s.url, 'https://…');
-      for (const e of s.env || []) {
-        const label = e.name + (e.required ? ' (required)' : '') + (e.set ? ' · stored' : '') + ' — ' + (e.description || '');
-        field('env:' + e.name, label, e.secret ? 'password' : 'text', e.secret ? '' : e.value, e.secret && e.set ? 'Leave empty to keep the stored value' : '');
-      }
-      const save = document.createElement('button'); save.type = 'button'; save.textContent = 'Save ' + s.id;
-      save.addEventListener('click', () => { cb.checked = true; saveMcps(s.id); });
-      f.append(save); card.append(f);
-      cb.addEventListener('change', () => { f.hidden = !cb.checked; });
-    }
-    el.append(card);
-  }
-}
-async function saveMcps(only) {
-  const ids = [...document.querySelectorAll('#mcps input.mcpsel:checked')].map(i => i.dataset.id);
-  const config = {};
-  for (const card of document.querySelectorAll('#mcps > div')) {
-    const id = card.dataset.id;
-    if (id !== only) continue; // only the card being saved sends values
-    const fields = card.querySelectorAll('.mcpfields input');
-    if (!fields.length || !ids.includes(id)) continue;
-    const v = {env: {}};
-    for (const i of fields) {
-      if (i.dataset.field === 'url') v.url = i.value;
-      else v.env[i.dataset.field.slice(4)] = i.value;
-    }
-    config[id] = v;
-  }
-  const res = await jput('/api/mcps', {mcp: ids, config});
-  if (res.error) { say($('mcpmsg'), res.error, false); return; }
-  say($('mcpmsg'), 'MCP selection saved', true);
-  loadMcps();
-}
-async function loadBrowse() {
-  const d = await jget('/api/browse');
-  const el = $('browse'); el.textContent = '';
-  const parts = [d.installed ? 'installed' + (d.version ? ' ' + d.version : '') : 'not installed',
-    (d.wired || []).length ? 'wired in ' + d.wired.join(', ') : 'not wired'];
-  if (d.installed) parts.push(d.extension_connected ? 'extension connected' : 'extension not connected');
-  el.textContent = parts.join(' · ');
-}
-$('browsebtn').addEventListener('click', async () => {
-  say($('browsemsg'), 'Installing…', true);
-  const res = await fetch('/api/browse', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.json());
-  if (res.error) say($('browsemsg'), res.error, false); else say($('browsemsg'), 'Browse installed and wired', true);
-  loadBrowse();
-});
-async function loadSkills() {
-  const d = await jget('/api/skills/surface');
-  const el = $('skills'), dups = $('dups'); el.textContent = ''; dups.textContent = '';
-  for (const s of d.skills || []) {
-    const flagged = s.entries.length > 1;
-    const c = document.createElement('span'); c.className = 'chip' + (flagged ? ' dup' : '');
-    c.textContent = flagged ? s.name + ' ×' + s.entries.length : s.name; el.append(c);
-    if (!flagged) continue;
-    const row = document.createElement('div'); row.className = 'dup-row';
-    const b = document.createElement('b'); b.textContent = s.name + ' · ' + s.status; row.append(b);
-    for (const e of s.entries) {
-      const p = document.createElement('code'); p.textContent = e.location + ': ' + e.path + (e.broken ? ' (broken link)' : '');
-      const btn = document.createElement('button'); btn.textContent = 'Remove this copy';
-      btn.addEventListener('click', async () => {
-        if (!confirm('Delete ' + e.path + '?')) return;
-        const res = await fetch('/api/skills/surface/remove', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path:e.path})}).then(r => r.json());
-        if (res.error) alert(res.error);
-        loadSkills();
-      });
-      row.append(p, btn);
-    }
-    dups.append(row);
-  }
-}
-const stdPost = dry => fetch('/api/skills/surface/standardize', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dry_run:dry})}).then(r => r.json());
-$('standardize').addEventListener('click', async () => {
-  const plan = await stdPost(true);
-  if (plan.error) { say($('stdmsg'), plan.error, false); return; }
-  const acts = plan.actions || [];
-  if (!acts.length) { say($('stdmsg'), 'Nothing to standardize', true); return; }
-  const lines = acts.map(a => a.name + ' (' + a.status + ')\n  keep:   ' + a.keep + '\n' + a.remove.map(p => '  remove: ' + p).join('\n'));
-  if (!confirm('Standardize ' + acts.length + ' skill(s)?\n\n' + lines.join('\n\n'))) return;
-  const res = await stdPost(false);
-  if (res.error) say($('stdmsg'), res.error, false); else say($('stdmsg'), 'Standardized ' + acts.length + ' skill(s)', true);
-  loadSkills();
-});
-$('upstream').addEventListener('click', async () => {
-  const el = $('upstreamres'); el.textContent = 'Checking upstream repos…';
-  const d = await fetch('/api/skills/upstream', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.json());
-  el.textContent = '';
-  if (d.error) { el.textContent = d.error; return; }
-  const label = {'up-to-date':'up to date', 'update-available':'update available', 'local-edits':'local edits', 'error':'error'};
-  for (const s of d.results || []) {
-    const row = document.createElement('div'); row.className = 'dup-row';
-    const b = document.createElement('b'); b.textContent = s.name + ' · ' + (label[s.status] || s.status);
-    const c = document.createElement('code'); c.textContent = s.error || s.source;
-    row.append(b, c); el.append(row);
-  }
-  if (!(d.results || []).length) el.textContent = 'No skills with an upstream source';
-});
 async function loadModels() {
-  const d = await jget('/api/models');
+  const d = await api('GET', '/api/models');
   const sel = $('model'); sel.textContent = '';
-  const none = document.createElement('option'); none.value = ''; none.textContent = d.error ? 'Unavailable: ' + d.error : '— not set —'; sel.append(none);
-  for (const m of d.models || []) { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name || m.id; sel.append(o); }
-  sel.value = d.default_model || '';
+  const ok = !d.error && (d.models || []).length > 0;
+  sel.append(el('option', {value:'', textContent: ok ? 'Choose a model' : 'Available after your key is connected'}));
+  for (const m of d.models || []) sel.append(el('option', {value:m.id, textContent:m.name || m.id}));
+  sel.value = d.default_model || ''; sel.disabled = !ok;
+  state.key = ok;
+  step(1, ok, ok ? 'Done' : 'Needs attention');
+  refreshDone();
+  return d;
 }
-$('model').addEventListener('change', async () => {
-  if (!$('model').value) return;
-  const res = await jput('/api/default-model', {model: $('model').value});
-  if (res.error) say($('modelmsg'), res.error, false); else say($('modelmsg'), 'Default model saved', true);
-});
 $('cfg').addEventListener('submit', async e => {
   e.preventDefault();
-  const body = {claude_code_tokenbank: $('claude').checked};
-  if ($('url').value) body.tokenbank_url = $('url').value;
-  if ($('key').value) body.tokenbank_api_key = $('key').value;
-  const res = await jput('/api/config', body);
-  if (res.error) say($('cfgmsg'), res.error, false);
-  else if (res.apply_error) say($('cfgmsg'), 'Saved, with a warning: ' + res.apply_error, false);
-  else say($('cfgmsg'), 'Saved', true);
-  $('key').value = ''; loadConfig();
+  const m = $('cfgmsg'), url = $('url').value.trim(), key = $('key').value.trim();
+  $('url').classList.remove('bad'); $('key').classList.remove('bad');
+  if (url && !isURL(url)) { $('url').classList.add('bad'); $('url').closest('details').open = true; say(m, false, 'The TokenBank address should start with https://'); $('url').focus(); return; }
+  if (!key && !state.key && $('keystate').textContent.startsWith('No key')) { $('key').classList.add('bad'); say(m, false, 'Paste your TokenBank key first.'); $('key').focus(); return; }
+  await busy($('cfgbtn'), 'Checking…', async () => {
+    const body = {claude_code_tokenbank: $('claude').checked};
+    if (url) body.tokenbank_url = url;
+    if (key) body.tokenbank_api_key = key;
+    const res = await api('PUT', '/api/config', body);
+    if (res.error) { say(m, false, human(res.error), res.error); return; }
+    $('key').value = ''; await loadConfig();
+    const d = await loadModels();
+    if (d.error || !(d.models || []).length) say(m, false, human(d.error || 'could not fetch models'), d.error);
+    else if (res.apply_error) say(m, false, 'Your key works, but we could not update every assistant. Try again; if it keeps happening, send the details to your team.', res.apply_error);
+    else say(m, true, 'Connected. ' + d.models.length + ' AI models are available to you.');
+  });
 });
-$('mcps').addEventListener('change', e => {
-  if (!e.target.classList.contains('mcpsel')) return;
-  // A newly checked server with fields to fill waits for its Save button.
-  const f = e.target.closest('div').querySelector('.mcpfields');
-  if (e.target.checked && f) { say($('mcpmsg'), 'Fill in ' + e.target.dataset.id + ' and press Save', true); return; }
-  saveMcps();
+$('model').addEventListener('change', async () => {
+  const sel = $('model'); if (!sel.value) return;
+  sel.disabled = true; $('modelmsg').textContent = 'Saving…'; $('modelmsg').className = 'msg';
+  const res = await api('PUT', '/api/default-model', {model: sel.value});
+  sel.disabled = false;
+  if (res.error) say($('modelmsg'), false, human(res.error), res.error); else say($('modelmsg'), true, 'Default AI model saved.');
 });
-loadConfig(); loadMcps(); loadSkills(); loadModels(); loadBrowse();
+
+// Step 2
+const friendly = {
+  'context7':'Up-to-date documentation for code libraries, so answers are not outdated.',
+  'microsoft-learn':'Official Microsoft and Azure documentation.',
+  'meta-devtools':'Tools for building on Meta platforms (WhatsApp, Facebook, Instagram).',
+  'chrome-devtools':'Lets the assistant open and inspect web pages in Chrome.',
+  'grafana':'Look at your logs, metrics and dashboards in Grafana.',
+  'jam':'Read bug reports recorded with Jam.',
+  'playwright':'Lets the assistant click through websites to test them.',
+  'github':'Read and work with GitHub repositories, issues and pull requests.',
+  'postgres':'Ask questions about a PostgreSQL database.',
+  'mysql':'Ask questions about a MySQL database.',
+  'engram':'Memory: the assistant remembers decisions between conversations.',
+  'trail':'Helps the assistant find its way around your code faster.',
+  'brave-search':'Search the web with Brave.',
+  'codemod':'Large, repeatable code upgrades.'
+};
+const urlHint = {'grafana':'Your Grafana tool address, like https://grafana.yourcompany.com/mcp'};
+let tools = [], keep = [];
+async function loadMcps() {
+  const rows = await api('GET', '/api/mcps');
+  const box = $('mcps'); box.textContent = '';
+  if (rows.error) { say($('mcpmsg'), false, human(rows.error), rows.error); state.tools = false; refreshDone(); return; }
+  // ponytail: browse has its own status row; keep its selection untouched.
+  keep = rows.filter(s => s.id === 'browse' && s.selected).map(s => s.id);
+  tools = rows.filter(s => s.id !== 'browse');
+  for (const s of tools) {
+    const cb = el('input', {type:'checkbox', checked:s.selected, id:'t-' + s.id});
+    const card = el('div', {className:'tool' + (s.selected ? ' on' : '')},
+      el('label', {htmlFor:cb.id}, cb, el('span', {},
+        el('b', {textContent:s.name}), el('small', {textContent:friendly[s.id] || s.description || ''}),
+        el('span', {className:'id', textContent:(s.tier === 'default' ? 'Recommended · ' : '') + s.id}))));
+    s.cb = cb; s.inputs = [];
+    if (s.url_required || (s.env || []).length) {
+      const f = el('div', {className:'fields', hidden:!s.selected});
+      const field = (key, label, hint, type, value, required, stored) => {
+        const id = 'f-' + s.id + '-' + key.replace(/\W/g, '_');
+        const inp = el('input', {type, id, value:value || '', autocomplete:'off', spellcheck:false});
+        if (stored) inp.placeholder = 'Saved (hidden). Leave empty to keep it';
+        inp.dataset.key = key; inp.dataset.required = required && !stored ? '1' : '';
+        const lab = el('label', {htmlFor:id}, label, required ? el('span', {className:'req', textContent:' *'}) : '');
+        const h = el('span', {className:'hint', id:id + '-h', textContent:hint});
+        inp.setAttribute('aria-describedby', h.id);
+        inp.addEventListener('input', () => { inp.classList.remove('bad'); s.dirty = true; });
+        f.append(lab, h, inp); s.inputs.push(inp);
+      };
+      if (s.url_required) field('url', 'Web address', urlHint[s.id] || 'The address of this tool, starting with https://', 'url', s.url, true, false);
+      for (const e of s.env || []) field('env:' + e.name, (e.description || e.name).replace(/\s*\(.*\)$/, ''), (e.description || '') + ' · ' + e.name, e.secret ? 'password' : 'text', e.secret ? '' : e.value, e.required, e.secret && e.set);
+      s.note = el('p', {hidden:true}); f.append(s.note);
+      card.append(f); s.fields = f;
+    }
+    cb.addEventListener('change', () => { card.classList.toggle('on', cb.checked); if (s.fields) s.fields.hidden = !cb.checked; s.dirty = true; $('mcpmsg').textContent = ''; });
+    box.append(card);
+  }
+  state.tools = true; refreshDone();
+}
+$('mcpbtn').addEventListener('click', async () => {
+  const m = $('mcpmsg'); let firstBad = null;
+  const config = {};
+  for (const s of tools) {
+    if (!s.cb.checked || !s.inputs.length) continue;
+    const v = {env:{}}; let missing = 0, badURL = 0;
+    for (const i of s.inputs) {
+      i.classList.remove('bad');
+      const val = i.value.trim();
+      if (i.dataset.required && !val) { missing++; i.classList.add('bad'); firstBad = firstBad || i; }
+      else if (i.type === 'url' && val && !isURL(val)) { badURL++; i.classList.add('bad'); firstBad = firstBad || i; }
+      if (i.dataset.key === 'url') v.url = val; else v.env[i.dataset.key.slice(4)] = val;
+    }
+    s.note.hidden = !(missing || badURL);
+    s.note.textContent = missing ? 'Please fill in the fields marked *.' : badURL ? 'The web address should start with https://' : '';
+    if (s.dirty) config[s.id] = v;
+  }
+  if (firstBad) { say(m, false, 'Some tools need more information. Check the highlighted fields.'); firstBad.focus(); return; }
+  const ids = tools.filter(s => s.cb.checked).map(s => s.id).concat(keep);
+  await busy($('mcpbtn'), 'Saving…', async () => {
+    const res = await api('PUT', '/api/mcps', {mcp: ids, config});
+    if (res.error) { say(m, false, human(res.error), res.error); return; }
+    await loadMcps(); say(m, true, 'Tools saved. Restart your AI assistant to use them.');
+  });
+});
+async function loadBrowse() {
+  const d = await api('GET', '/api/browse');
+  const ready = !d.error && d.installed && (d.wired || []).length > 0;
+  let text = 'Browser control: ' + (ready ? 'ready' : d.installed ? 'installed but not connected to your assistants' : 'not installed');
+  if (ready && !d.extension_connected) text += ' (open Chrome and turn on the browse extension to use it)';
+  $('browse').textContent = text;
+  $('brdot').className = 'dot' + (ready ? ' ok' : '');
+  $('browsebtn').hidden = ready;
+  $('browsebtn').textContent = d.installed ? 'Connect it' : 'Install it';
+  state.browse = ready; refreshDone();
+}
+$('browsebtn').addEventListener('click', () => busy($('browsebtn'), 'Installing…', async () => {
+  const res = await api('POST', '/api/browse', {});
+  if (res.error) say($('browsemsg'), false, human(res.error), res.error); else say($('browsemsg'), true, 'Browser control is installed.');
+  await loadBrowse();
+}));
+
+// Step 3
+async function loadSkills() {
+  const d = await api('GET', '/api/skills/surface');
+  const chips = $('skills'), dups = $('dups'); chips.textContent = ''; dups.textContent = '';
+  if (d.error) { $('skillsum').textContent = 'We could not read your skills.'; step(3, false, 'Needs attention'); return; }
+  const list = d.skills || [], flagged = list.filter(s => s.entries.length > 1);
+  $('skillsum').textContent = list.length + ' skills installed.' + (flagged.length ? ' ' + flagged.length + ' have more than one copy, which can confuse your assistant. Open "Advanced" below to clean them up.' : '');
+  for (const s of list) chips.append(el('span', {className:'chip', textContent: s.name + (s.entries.length > 1 ? ' (' + s.entries.length + ' copies)' : '')}));
+  for (const s of flagged) {
+    const box = el('div', {className:'box'}, el('b', {textContent: s.name + ' has ' + s.entries.length + ' copies'}));
+    for (const e of s.entries) {
+      const btn = el('button', {type:'button', className:'ghost', textContent:'Remove this copy'});
+      btn.setAttribute('aria-label', 'Remove copy of ' + s.name + ' at ' + e.path);
+      btn.addEventListener('click', async () => {
+        if (!await confirmDlg('Remove this copy of ' + s.name + '?', 'This deletes the folder below from your computer. The other copies stay.', e.path)) return;
+        await busy(btn, 'Removing…', async () => {
+          const res = await api('POST', '/api/skills/surface/remove', {path: e.path});
+          if (res.error) say($('stdmsg'), false, human(res.error), res.error); else say($('stdmsg'), true, 'Copy removed.');
+        });
+        loadSkills();
+      });
+      box.append(el('code', {textContent: e.location + ': ' + e.path + (e.broken ? ' (broken link)' : '')}), btn);
+    }
+    dups.append(box);
+  }
+  step(3, !flagged.length, flagged.length ? 'Needs attention' : 'Done');
+}
+$('standardize').addEventListener('click', () => busy($('standardize'), 'Looking…', async () => {
+  const m = $('stdmsg'), plan = await api('POST', '/api/skills/surface/standardize', {dry_run: true});
+  if (plan.error) { say(m, false, human(plan.error), plan.error); return; }
+  const acts = plan.actions || [];
+  if (!acts.length) { say(m, true, 'No duplicates. Nothing to clean up.'); return; }
+  const lines = acts.map(a => a.name + '\n  keep:   ' + a.keep + '\n' + a.remove.map(p => '  delete: ' + p).join('\n'));
+  if (!await confirmDlg('Remove duplicate copies of ' + acts.length + ' skill(s)?', 'For each skill we keep one copy and delete the others listed below.', lines.join('\n\n'))) { m.textContent = ''; return; }
+  const res = await api('POST', '/api/skills/surface/standardize', {dry_run: false});
+  if (res.error) say(m, false, human(res.error), res.error); else say(m, true, 'Cleaned up ' + acts.length + ' skill(s).');
+  loadSkills();
+}));
+$('upstream').addEventListener('click', () => busy($('upstream'), 'Checking (can take a minute)…', async () => {
+  const box = $('upstreamres'); box.textContent = '';
+  const d = await api('POST', '/api/skills/upstream', {});
+  if (d.error) { say($('upmsg'), false, human(d.error), d.error); return; }
+  const label = {'up-to-date':'Up to date', 'update-available':'Update available', 'local-edits':'Changed on this computer', 'error':"Couldn't check"};
+  const res = d.results || [];
+  say($('upmsg'), true, res.length ? 'Checked ' + res.length + ' skill(s). Nothing was changed.' : 'No skills come from an online source.');
+  for (const s of res) box.append(el('div', {className:'box'}, el('b', {textContent: s.name + ': ' + (label[s.status] || s.status)}), el('code', {textContent: s.error || s.source || ''})));
+}));
+
+loadConfig(); loadModels(); loadMcps(); loadBrowse(); loadSkills();
 }
 </script>
 </body>
@@ -424,6 +573,7 @@ type mcpEnvRow struct {
 type mcpRow struct {
 	ID          string      `json:"id"`
 	Name        string      `json:"name"`
+	Description string      `json:"description"`
 	Tier        string      `json:"tier"`
 	Selected    bool        `json:"selected"`
 	URLRequired bool        `json:"url_required"`
@@ -483,7 +633,7 @@ func mcpCatalogRows(cfg *config.UserConfig) []mcpRow {
 	}
 	var rows []mcpRow
 	for _, e := range mcppkg.Catalog() {
-		r := mcpRow{ID: e.ID, Name: e.Name, Tier: tier[e.ID], Selected: selected[e.ID], URLRequired: e.URLRequired}
+		r := mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: tier[e.ID], Selected: selected[e.ID], URLRequired: e.URLRequired}
 		if e.URLRequired || len(e.RequiredEnv) > 0 {
 			env, url := storedMCPValues(e.ID)
 			if e.URLRequired {
