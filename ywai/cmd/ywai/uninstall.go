@@ -57,13 +57,7 @@ config entries, MCP servers ywai installed, and the Claude Code TokenBank env
 		removeYwaiMCPs(dryRun)
 
 		// 5. Claude Code TokenBank env (restores previous values).
-		if cfg, err := config.LoadConfig(); err == nil && cfg.ClaudeCodeTokenBank && !dryRun {
-			if err := tokenbank.RemoveClaudeCode(); err != nil {
-				fmt.Printf("  Warning: Claude env restore: %v\n", err)
-			} else {
-				fmt.Println("  ✓ Claude Code env restored")
-			}
-		}
+		restoreClaudeTokenBank(dryRun)
 
 		// 5b. The trail-learnings section is re-added by install, so it is
 		// excluded from the transition sweep; uninstall drops it explicitly.
@@ -104,6 +98,27 @@ func init() {
 	uninstallCmd.Flags().Bool("dry-run", false, "print what would be removed without changing anything")
 	uninstallCmd.Flags().Bool("yes", false, "skip the confirmation prompt")
 	rootCmd.AddCommand(uninstallCmd)
+}
+
+// restoreClaudeTokenBank undoes the Claude Code TokenBank opt-in. ywai's env
+// backup is the proof it was applied; the config flag may already be off
+// (or ~/.ywai half gone) while Claude still points at TokenBank.
+func restoreClaudeTokenBank(dryRun bool) {
+	backup, _ := tokenbank.ClaudeBackupPath()
+	_, statErr := os.Stat(backup)
+	cfg, _ := config.LoadConfig()
+	if statErr != nil && (cfg == nil || !cfg.ClaudeCodeTokenBank) {
+		return
+	}
+	if dryRun {
+		fmt.Println("  Would restore the Claude Code env")
+		return
+	}
+	if err := tokenbank.RemoveClaudeCode(); err != nil {
+		fmt.Printf("  Warning: Claude env restore: %v\n", err)
+	} else {
+		fmt.Println("  ✓ Claude Code env restored")
+	}
 }
 
 // removeYwaiAgents deletes agent files that match ywai's shipped templates

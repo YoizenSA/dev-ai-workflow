@@ -711,7 +711,8 @@ var tokenbankConfigureCmd = &cobra.Command{
 // ---------------------------------------------------------------------------
 
 // configureTokenBankProviders applies the stored TokenBank credentials to
-// opencode/pi/omp, plus Claude Code when opted in. Returns joined errors so
+// opencode/pi/omp, plus Claude Code when opted in (restoring Claude's env
+// when not). Returns joined errors so
 // callers can warn without aborting the rest of the pipeline.
 func configureTokenBankProviders(cfg *config.UserConfig) error {
 	var errs []error
@@ -728,6 +729,9 @@ func configureTokenBankProviders(cfg *config.UserConfig) error {
 		if err := tokenbank.ConfigureClaudeCode(cfg.TokenBankURL, cfg.TokenBankAPIKey); err != nil {
 			errs = append(errs, fmt.Errorf("claude-code: %w", err))
 		}
+	} else if err := tokenbank.RemoveClaudeCode(); err != nil {
+		// Opted out (or never in): restore Claude's previous env. Idempotent.
+		errs = append(errs, fmt.Errorf("claude-code restore: %w", err))
 	}
 	if len(errs) > 0 {
 		msgs := make([]string, 0, len(errs))

@@ -229,7 +229,8 @@ func handleUIConfig(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		// Re-apply so a new URL/key takes effect immediately.
+		// Re-apply so a new URL/key takes effect immediately; an opt-out
+		// restores Claude's env there too.
 		if cfg.TokenBankURL != "" && cfg.TokenBankAPIKey != "" {
 			if err := configureTokenBankProviders(cfg); err != nil {
 				writeJSON(w, http.StatusOK, map[string]any{"saved": true, "apply_error": err.Error()})
