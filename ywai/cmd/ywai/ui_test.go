@@ -153,3 +153,32 @@ func TestUIDefaultModelPersistsAndWritesOpenCode(t *testing.T) {
 		t.Errorf("empty model: %d", rec.Code)
 	}
 }
+
+func TestUISkillStandardizeDryRunThenApply(t *testing.T) {
+	home := isolateUIHome(t)
+	var dirs []string
+	for _, root := range []string{".agents/skills", ".claude/skills"} {
+		d := filepath.Join(home, root, "dup")
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(filepath.Join(d, "SKILL.md"), []byte("x"), 0o644)
+		dirs = append(dirs, d)
+	}
+	rec := uiDo(t, "POST", "/api/skills/surface/standardize", `{"dry_run":true}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), dirs[1]) {
+		t.Fatalf("dry run = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(dirs[1]); err != nil {
+		t.Fatal("dry run removed a copy")
+	}
+	if rec := uiDo(t, "POST", "/api/skills/surface/standardize", `{}`); rec.Code != 200 {
+		t.Fatalf("apply = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(dirs[1]); !os.IsNotExist(err) {
+		t.Error("duplicate not removed")
+	}
+	if _, err := os.Stat(dirs[0]); err != nil {
+		t.Error("kept copy removed")
+	}
+}

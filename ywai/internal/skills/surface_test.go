@@ -91,3 +91,49 @@ func TestGlobalRootsHonorClaudeConfigDir(t *testing.T) {
 		t.Errorf("global-claude = %q, want under CLAUDE_CONFIG_DIR", got)
 	}
 }
+
+func TestPlanStandardizeKeepsRankedCopy(t *testing.T) {
+	agents, claude, opencode := t.TempDir(), t.TempDir(), t.TempDir()
+	keepDup := writeSurfaceSkill(t, agents, "dup", "same")
+	writeSurfaceSkill(t, claude, "dup", "same")
+	writeSurfaceSkill(t, opencode, "dup", "same")
+	keepShadow := writeSurfaceSkill(t, opencode, "shadow", "one")
+	writeSurfaceSkill(t, claude, "shadow", "two")
+	writeSurfaceSkill(t, claude, "solo", "x")
+	s := ScanRoots(map[string]string{"global-agents": agents, "global-claude": claude, "global-opencode": opencode}, nil)
+
+	plan := PlanStandardize(s)
+	kept := map[string]string{}
+	removed := 0
+	for _, a := range plan {
+		kept[a.Name] = a.Keep
+		removed += len(a.Remove)
+		if a.Name == "solo" {
+			t.Error("unique skill must not be planned")
+		}
+	}
+	if kept["dup"] != keepDup || kept["shadow"] != keepShadow {
+		t.Errorf("kept = %v", kept)
+	}
+	if removed != 3 {
+		t.Errorf("removed = %d, want 3", removed)
+	}
+}
+
+func TestApplyStandardizeNeverRemovesLastCopy(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	keep := writeSurfaceSkill(t, a, "dup", "same")
+	drop := writeSurfaceSkill(t, b, "dup", "same")
+	roots := map[string]string{"global-agents": a, "global-claude": b}
+
+	if err := ApplyStandardize(ScanRoots(roots, nil), []StandardizeAction{{Name: "dup", Keep: drop, Remove: []string{keep}}}); err != nil {
+		t.Fatal(err)
+	}
+	// Stale plan replayed against a fresh scan: kept copy must survive.
+	if err := ApplyStandardize(ScanRoots(roots, nil), []StandardizeAction{{Name: "dup", Keep: keep, Remove: []string{drop}}}); err == nil {
+		t.Error("removing the last copy must fail")
+	}
+	if _, err := os.Stat(drop); err != nil {
+		t.Errorf("last copy removed: %v", err)
+	}
+}

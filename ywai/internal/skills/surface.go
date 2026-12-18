@@ -238,3 +238,71 @@ func sortedKeys[V any](m map[string]V) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// StandardizeAction keeps one copy of a skill and removes the rest.
+type StandardizeAction struct {
+	Name   string   `json:"name"`
+	Status string   `json:"status"`
+	Keep   string   `json:"keep"`
+	Remove []string `json:"remove"`
+}
+
+// keepRank orders which copy survives: project intent first, then the
+// canonical ~/.agents/skills (every host reads it). Shadowed copies differ,
+// so OpenCode's own global copy beats Claude's; identical duplicates drop
+// the per-host copies first, Claude compat links before legacy OpenCode.
+func keepRank(location, status string) int {
+	order := []string{"project-opencode", "project-claude", "project-agents", "global-agents", "global-opencode", "global-claude"}
+	if status == "duplicate" {
+		order[4], order[5] = "global-claude", "global-opencode"
+	}
+	for i, l := range order {
+		if l == location {
+			return i
+		}
+	}
+	return len(order)
+}
+
+// PlanStandardize returns, for every duplicate or shadowed skill, the copy
+// to keep and the readable copies to remove. Broken links and unreadable
+// dirs are left to the per-copy remove button.
+func PlanStandardize(s Surface) []StandardizeAction {
+	plan := []StandardizeAction{}
+	for _, sk := range s.Skills {
+		if sk.Status != "duplicate" && sk.Status != "shadowed" {
+			continue
+		}
+		var best *SurfaceEntry
+		for i, e := range sk.Entries {
+			if readable(e) && (best == nil || keepRank(e.Location, sk.Status) < keepRank(best.Location, sk.Status)) {
+				best = &sk.Entries[i]
+			}
+		}
+		a := StandardizeAction{Name: sk.Name, Status: sk.Status, Keep: best.Path, Remove: []string{}}
+		for _, e := range sk.Entries {
+			if readable(e) && e.Path != best.Path {
+				a.Remove = append(a.Remove, e.Path)
+			}
+		}
+		plan = append(plan, a)
+	}
+	return plan
+}
+
+// ApplyStandardize removes the planned copies through RemoveCopy, so only
+// paths of the scan s go and the last readable copy is refused.
+func ApplyStandardize(s Surface, plan []StandardizeAction) error {
+	var errs []string
+	for _, a := range plan {
+		for _, p := range a.Remove {
+			if err := RemoveCopy(s, p); err != nil {
+				errs = append(errs, err.Error())
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	return nil
+}

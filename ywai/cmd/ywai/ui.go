@@ -46,6 +46,7 @@ func uiHandler(port int) http.Handler {
 	mux.HandleFunc("/api/skills", handleUISkills)
 	mux.HandleFunc("GET /api/skills/surface", handleUISkillSurface)
 	mux.HandleFunc("POST /api/skills/surface/remove", handleUISkillSurfaceRemove)
+	mux.HandleFunc("POST /api/skills/surface/standardize", handleUISkillSurfaceStandardize)
 	mux.HandleFunc("GET /api/models", handleUIModels)
 	mux.HandleFunc("PUT /api/default-model", handleUIDefaultModel)
 
@@ -143,6 +144,8 @@ button{margin-top:8px;background:var(--rose);color:#1a0f1f;border:0;border-radiu
 <section>
 <h2>Skills</h2>
 <div class="chips" id="skills">Loading…</div>
+<button type="button" id="standardize" style="margin-top:10px">Standardize skills</button>
+<span id="stdmsg" class="status" style="margin:10px 0 0;display:block"></span>
 <div id="dups"></div>
 </section>
 </main>
@@ -196,6 +199,18 @@ async function loadSkills() {
     dups.append(row);
   }
 }
+const stdPost = dry => fetch('/api/skills/surface/standardize', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dry_run:dry})}).then(r => r.json());
+$('standardize').addEventListener('click', async () => {
+  const plan = await stdPost(true);
+  if (plan.error) { say($('stdmsg'), plan.error, false); return; }
+  const acts = plan.actions || [];
+  if (!acts.length) { say($('stdmsg'), 'Nothing to standardize', true); return; }
+  const lines = acts.map(a => a.name + ' (' + a.status + ')\n  keep:   ' + a.keep + '\n' + a.remove.map(p => '  remove: ' + p).join('\n'));
+  if (!confirm('Standardize ' + acts.length + ' skill(s)?\n\n' + lines.join('\n\n'))) return;
+  const res = await stdPost(false);
+  if (res.error) say($('stdmsg'), res.error, false); else say($('stdmsg'), 'Standardized ' + acts.length + ' skill(s)', true);
+  loadSkills();
+});
 async function loadModels() {
   const d = await jget('/api/models');
   const sel = $('model'); sel.textContent = '';
@@ -456,6 +471,31 @@ func handleUISkillSurfaceRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"removed": body.Path})
+}
+
+// handleUISkillSurfaceStandardize plans (dry_run) or applies the dedupe of
+// every duplicate/shadowed skill. The plan always comes from a fresh scan;
+// the client never sends paths.
+func handleUISkillSurfaceStandardize(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		DryRun bool `json:"dry_run"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
+		return
+	}
+	wd, _ := os.Getwd()
+	s := skills.Scan(wd)
+	plan := skills.PlanStandardize(s)
+	if body.DryRun {
+		writeJSON(w, http.StatusOK, map[string]any{"dry_run": true, "actions": plan})
+		return
+	}
+	if err := skills.ApplyStandardize(s, plan); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error(), "actions": plan})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"applied": true, "actions": plan})
 }
 
 // handleUIModels lists the TokenBank models for the default-model select.
