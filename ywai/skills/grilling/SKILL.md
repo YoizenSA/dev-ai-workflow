@@ -30,3 +30,7 @@ Once the tree holds 3+ open decisions, offer the `visual-thinking` skill — its
 Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait.
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
+
+## Docs mode (optional)
+
+When the user asks to grill *and* record the outcome (ADRs, glossary, "grill with docs"), also load the `domain-modeling` skill and, as decisions settle, write them down: an ADR per hard-to-reverse decision and glossary entries for the terms the session pinned down. This mode replaces the former `grill-with-docs` skill; ywai's copy diverges from upstream.

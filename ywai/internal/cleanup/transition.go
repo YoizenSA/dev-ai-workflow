@@ -455,11 +455,39 @@ func (c *collector) cleanRetiredPlugins(home, ocDir string) {
 		c.removePath(filepath.Join(root, "jev-gate"), "retired plugin skill")
 	}
 	c.removePath(filepath.Join(home, ".ywai", "jev-gate.json"), "retired plugin API key")
+	c.cleanRetiredSkills(home)
 
 	for _, name := range []string{"opencode.json", "cli.json", "tui.json"} {
 		c.filterOpenCodePlugins(filepath.Join(ocDir, name), func(entry any) bool {
 			return !isRetiredPluginEntry(entryText(entry))
 		})
+	}
+}
+
+// retiredSkills are skills ywai once shipped and has since dropped or merged
+// into another skill.
+var retiredSkills = []string{
+	"council", "cross-critique", "bulk-read", "delegate-opencode2",
+	"i-have-adhd", "teach", "skill-doctor", "resolving-merge-conflicts", "diks",
+	"grill-with-docs", "condition-based-waiting", "judgment-day",
+}
+
+// cleanRetiredSkills removes ywai's copies of retired skills. Only a real
+// directory carrying ywai's .ywai-extra marker goes; a user's own skill with
+// the same name stays.
+func (c *collector) cleanRetiredSkills(home string) {
+	for _, root := range skillRoots(home) {
+		for _, name := range retiredSkills {
+			dir := filepath.Join(root, name)
+			info, err := os.Lstat(dir)
+			if err != nil || !info.IsDir() {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(dir, ".ywai-extra")); err != nil {
+				continue
+			}
+			c.removePath(dir, "retired ywai skill")
+		}
 	}
 }
 

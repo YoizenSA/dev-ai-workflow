@@ -1,6 +1,6 @@
 ---
 name: playwright-e2e-testing
-description: "Playwright E2E: locators, waiting, page objects, auth, network. Trigger: writing or fixing browser tests."
+description: "Playwright E2E: locators, waiting, page objects, auth. Trigger: writing or fixing browser tests, flaky tests."
 ---
 
 # Playwright E2E Testing
@@ -20,6 +20,10 @@ Prefer, in order: role with accessible name → label → `data-testid` → text
 ## Structure
 
 Keep selectors and interactions in page objects rather than in the tests, so a UI change is one edit instead of twenty. Keep tests independent and parallel-safe: no ordering assumptions, no state carried between them, unique data per run.
+
+## Waiting
+
+Wait on conditions, never durations: `expect(locator).toBeVisible()`, `locator.waitFor()`, `expect.poll()`, `page.waitForFunction()`, `waitForResponse`. A `waitForTimeout` is legitimate only when the time itself is the behaviour under test (debounce, throttle). Patterns, framework-agnostic helpers and debugging a wait that never resolves: [Condition-based waiting](references/condition-based-waiting.md). Based on bobmatnyc's MIT `condition-based-waiting` skill; see `metadata.json`.
 
 ## Reference
 

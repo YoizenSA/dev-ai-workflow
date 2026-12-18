@@ -1,5 +1,0 @@
-managed-by: ywai
-tags: testing, flaky-tests
-source: https://github.com/bobmatnyc/claude-mpm-skills
-source_path: universal/testing/condition-based-waiting
-source_ref: ac34eb99bc53cd17fa5c9238180968dfc949ad83

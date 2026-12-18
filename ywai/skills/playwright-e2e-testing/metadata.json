@@ -19,5 +19,6 @@
     "../../frameworks/vue"
   ],
   "author": "Claude MPM",
-  "license": "MIT"
+  "license": "MIT",
+  "notes": "Includes the condition-based-waiting skill (MIT, bobmatnyc, https://github.com/bobmatnyc/claude-mpm-skills, universal/testing/condition-based-waiting @ ac34eb99bc53cd17fa5c9238180968dfc949ad83), folded in by ywai. Both diverge from upstream."
 }

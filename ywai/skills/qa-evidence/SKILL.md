@@ -23,7 +23,7 @@ Read the `Then`. Whatever it asserts is what you must observe — that decides t
 
 For a visible Then: take the accessibility snapshot, call `jev_check_page` with that snapshot and the Then verbatim, and file Jev's line (`PASS`/`FAIL` + probability) next to the screenshot. A UI PASS without that line is a claim. A missing key or a failed Jev call is not PASS — it is BLOCKED. Load the `jev-gate` skill. Do not override Jev's number.
 
-Never assert on a fixed sleep. Wait for the condition — see `condition-based-waiting`.
+Never assert on a fixed sleep. Wait for the condition — see `playwright-e2e-testing` → Waiting.
 
 ## Evidence layout
 

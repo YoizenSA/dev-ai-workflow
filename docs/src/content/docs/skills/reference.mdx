@@ -29,6 +29,12 @@ El design system de Yoizen: componentes, tokens de color, tipografía.
 
 ## Testing
 
+### typescript
+
+**Trigger:** escribir tipos, interfaces o generics en TypeScript
+
+Patrones estrictos: const types, interfaces planas, nada de `any`, type guards.
+
 ### tdd
 
 **Trigger:** desarrollo test-first, TDD
@@ -59,12 +65,6 @@ Escenarios BDD en Gherkin como contrato entre quien pide el comportamiento y qui
 
 Correr escenarios BDD y archivar la prueba: qué capturar, dónde ponerlo y cómo registrarlo contra el work item.
 
-### condition-based-waiting
-
-**Trigger:** tests flaky, `waitForTimeout`, race conditions
-
-Esperar sobre condiciones, no sobre timeouts. El antídoto a los tests flaky.
-
 ## DevOps
 
 ### devops
@@ -87,35 +87,25 @@ Escribir y endurecer Dockerfiles para Node/.NET/Angular sobre AKS.
 
 Conventional commits, branching, SemVer, changelog.
 
-### resolving-merge-conflicts
-
-**Trigger:** merge conflict, rebase conflict
-
-Resolver conflictos activos de git merge o rebase. Entiende el contexto de cada cambio, preserva intenciones sin inventar comportamiento y ejecuta checks automatizados.
-
 ### code-review
 
 **Trigger:** review this PR/branch/diff, code review, pre-merge check
 
 Review de diffs por defectos probados: cada finding trae su escenario de falla concreto; sin escenario es preferencia y se descarta o va como nit.
 
-### judgment-day
+Incluye un modo de review doble ciega (ex `judgment-day`): dos jueces en paralelo, solo se corrige lo confirmado por ambos, máximo dos rondas de fix.
 
-**Trigger:** judgment day, dual review, adversarial review, juzgar
+### work-unit-commits
 
-Doble revisión ciega y adversarial con máximo dos rondas de fix: dos jueces en paralelo, solo se corrige lo confirmado por ambos.
+**Trigger:** partir commits, chained PRs, tests y docs junto al código
 
-### delegate-opencode2
+Planificar commits como unidades de trabajo revisables, con tests y docs en el mismo commit que el comportamiento.
 
-**Trigger:** delegar a opencode2, modelos `opencode-admin`
+### chained-pr
 
-Delegar una tarea acotada al CLI local `opencode2` y después verificar lo que vuelve. La delegación no transfiere la verificación.
+**Trigger:** PRs de más de 400 líneas, stacked PRs
 
-### bulk-read
-
-**Trigger:** leer archivo grande, bulk read, resumir archivos
-
-Delegar la lectura de archivos grandes al worker barato `opencode2` y leer solo el resumen. El contenido del archivo nunca entra a tu contexto.
+Partir cambios grandes en PRs encadenados que protegen el foco del reviewer.
 
 ### ado
 
@@ -161,15 +151,15 @@ Convierte una idea, cambio propuesto o decisión abierta en un canvas HTML visua
 
 **Trigger:** stress-test my thinking, grill
 
-Entrevista implacable al usuario para poner a prueba un plan o decisión. Modela las decisiones como un árbol de diseño y avanza por rondas con preguntas y respuestas recomendadas.
-
-### grill-with-docs
-
-**Trigger:** `/grill-with-docs`
-
-Entrevista implacable que además produce y actualiza los ADRs y el glosario de términos del modelo de dominio.
+Entrevista implacable al usuario para poner a prueba un plan o decisión. Modela las decisiones como un árbol de diseño y avanza por rondas con preguntas y respuestas recomendadas. Su modo docs (ex `grill-with-docs`) además escribe ADRs y el glosario.
 
 ## Documentación
+
+### cognitive-doc-design
+
+**Trigger:** guías, READMEs, RFCs, onboarding, docs de arquitectura o de review
+
+Diseñar docs que reducen carga cognitiva: la respuesta primero, divulgación progresiva, chunking.
 
 ### convert-documents-to-markdown
 
@@ -182,12 +172,6 @@ Convierte Word, PPT, Excel, ODT, RTF, EPUB, CSV y PDF a Markdown con el CLI `npx
 **Trigger:** proponer/actualizar/aceptar/deprecar un ADR, inicializar la carpeta adr
 
 Escribir y mantener Architecture Decision Records.
-
-### diks
-
-**Trigger:** documentar, runbook, incidente, postmortem
-
-Documentar trabajo de infra como notas Zettelkasten en el repo de Infra.
 
 ### writing-great-skills
 
@@ -209,18 +193,3 @@ Operar ywai (setup, update, prender/apagar MCP, doctor, ui) y enseñarlo a parti
 
 Retro de workflow sobre sesiones, memoria y git: qué fricción se repitió y qué cambio único la elimina. Trae el slash command `/workflow-retro`.
 
-### teach
-
-**Trigger:** enseñame X
-
-Enseñar una skill o concepto nuevo, dentro de este workspace.
-
-### i-have-adhd
-
-**Trigger:** `/i-have-adhd`
-
-Formatea la salida para un lector con TDAH: próxima acción primero, pasos numerados, sin tangentes.
-
-<Aside type="tip">
-No hace falta memorizarlas. El modelo carga la skill por id cuando aplica; esta referencia es para ver qué hay.
-</Aside>
