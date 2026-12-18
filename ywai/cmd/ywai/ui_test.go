@@ -23,8 +23,8 @@ func TestMCPCatalogRowsAreUniqueAndTipped(t *testing.T) {
 		}
 		seen[r.ID] = true
 	}
-	if len(rows) != 14 {
-		t.Errorf("rows = %d, want 14 (the catalog is the single source)", len(rows))
+	if len(rows) != 15 {
+		t.Errorf("rows = %d, want 15 (the catalog is the single source)", len(rows))
 	}
 	tier := map[string]string{}
 	for _, r := range rows {

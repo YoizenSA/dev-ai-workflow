@@ -642,6 +642,20 @@ func installPluginsForAgents(agents []agent.Agent, dryRun bool, ponytail bool, t
 			}
 		}
 
+		// OpenCode's `browse` (agents drive the real browser). `browse install`
+		// writes its own MCP entry per agent. Non-fatal.
+		if mcpSelected("browse") {
+			fmt.Println("\n  Installing browse (`browse`)...")
+			if err := plugins.InstallBrowseCLI(done); err != nil {
+				fmt.Printf("  Warning: %v\n", err)
+			} else {
+				fmt.Println("  ✓ browse wired")
+				if !plugins.BrowseExtensionConnected() {
+					fmt.Println("  Browser extension not connected: run `browse extension`")
+				}
+			}
+		}
+
 		// Rewrite a pre-rename `graft` MCP entry into `trail`.
 		if migrated := plugins.MigrateGraftMCP(); len(migrated) > 0 {
 			fmt.Printf("  ✓ graft MCP entry migrated to trail (%s)\n", strings.Join(migrated, ", "))

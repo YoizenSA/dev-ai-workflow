@@ -73,7 +73,7 @@ var _ = CatalogEntry{}
 // TestCatalog_Len pins the size of the catalog. If a future addition
 // sneaks in without updating this test, it fails.
 func TestCatalog_Len(t *testing.T) {
-	const want = 14
+	const want = 15
 	got := len(Catalog())
 	if got != want {
 		t.Errorf("len(Catalog()) = %d, want %d", got, want)
@@ -98,6 +98,7 @@ func TestCatalog_ContainsAllExpectedIDs(t *testing.T) {
 		"brave-search",
 		"mysql",
 		"codemod",
+		"browse",
 	}
 	if len(want) != len(Catalog()) {
 		t.Fatalf("want list len %d != Catalog() len %d — update both", len(want), len(Catalog()))

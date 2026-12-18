@@ -39,6 +39,7 @@ func installCatalogEntry(a agent.Agent, entry mcppkg.CatalogEntry, url string, c
 var wiredByYwai = map[string]bool{
 	"engram": true,
 	"trail":  true,
+	"browse": true,
 }
 
 // applySelectedMCPs installs the MCP servers selected in config into one

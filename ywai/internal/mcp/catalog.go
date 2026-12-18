@@ -181,6 +181,16 @@ var catalog = []CatalogEntry{
 		Docs:       "https://github.com/trailhq/Trail-Code",
 	},
 	{
+		// Wired by `browse install` (ywai setup), not the catalog writer.
+		ID: "browse", Name: "Browse",
+		Description: "Drive your real browser (logins, tabs, extensions) from the agent",
+		Category:    "testing", Icon: "🌐", Popular: true,
+		Type: "local", Command: []string{"browse", "mcp"},
+		InstallCmd: "npm install -g @opencode/browse",
+		Tools:      []string{"execute", "status", "tabs"},
+		Docs:       "https://opencode.ai/product/browse",
+	},
+	{
 		ID: "brave-search", Name: "Brave Search",
 		Description: "Web search via Brave Search API",
 		Category:    "search", Icon: "🔍", Popular: true,

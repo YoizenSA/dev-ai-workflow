@@ -11,7 +11,7 @@ import (
 
 // DefaultMCPs are the MCP servers ywai installs when the user has not chosen
 // their own set (Q5): persistent memory, repo context graph, and library docs.
-var DefaultMCPs = []string{"engram", "trail", "context7"}
+var DefaultMCPs = []string{"engram", "trail", "context7", "browse"}
 
 // OptInMCPs are the MCP servers setup offers as an explicit choice. They are
 // never installed silently; `mcp add` or the UI turn them on.
