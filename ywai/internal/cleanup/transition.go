@@ -470,6 +470,8 @@ var retiredSkills = []string{
 	"council", "cross-critique", "bulk-read", "delegate-opencode2",
 	"i-have-adhd", "teach", "skill-doctor", "resolving-merge-conflicts", "diks",
 	"grill-with-docs", "condition-based-waiting", "judgment-day",
+	// owned by gentle-ai, which installs them itself
+	"chained-pr", "cognitive-doc-design", "work-unit-commits",
 }
 
 // cleanRetiredSkills removes ywai's copies of retired skills. Only a real
