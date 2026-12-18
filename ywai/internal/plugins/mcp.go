@@ -22,6 +22,9 @@ func MCPConfigPath(agentName, configPath string) string {
 	return configPath
 }
 
+// YwaiMCPIDs lists the MCP ids ywai can write into an agent config.
+func YwaiMCPIDs() []string { return ywaiClaudeMCPIDs() }
+
 // ywaiClaudeMCPIDs lists the MCP ids ywai can write into an agent config.
 // Cleanup removes only these; an unknown entry belongs to the user or another
 // tool.

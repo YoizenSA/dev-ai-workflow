@@ -9,6 +9,7 @@ import (
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/agent"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/cleanup"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
+	"github.com/Yoizen/dev-ai-workflow/ywai/internal/mcp"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/plugins"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/skills"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/tokenbank"
@@ -179,8 +180,30 @@ func removeYwaiPlugins(dryRun bool) {
 	}
 }
 
-// removeYwaiMCPs deletes every MCP server ywai could have written from every
-// agent config, and clears the selection from config.yaml.
+// uninstallMCPIDs filters an agent's installed MCP ids down to ywai's: the
+// ids ywai writes itself, plus catalog ids selected through ywai. Anything
+// else is the user's or another tool's.
+func uninstallMCPIDs(installed []string, cfg *config.UserConfig) []string {
+	owned := map[string]bool{}
+	for _, id := range plugins.YwaiMCPIDs() {
+		owned[id] = true
+	}
+	for _, id := range cfg.EffectiveMCP() {
+		if _, ok := mcp.CatalogByID(id); ok {
+			owned[id] = true
+		}
+	}
+	var out []string
+	for _, id := range installed {
+		if owned[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// removeYwaiMCPs deletes the MCP servers ywai owns from every agent config,
+// and clears the selection from config.yaml.
 func removeYwaiMCPs(dryRun bool) {
 	for _, a := range agent.Resolve() {
 		switch a.Name {
@@ -188,8 +211,11 @@ func removeYwaiMCPs(dryRun bool) {
 		default:
 			continue
 		}
-		installed := installedMCPIDs(a.Name)
-		for _, id := range installed {
+		cfg, err := config.LoadConfig()
+		if err != nil {
+			cfg = config.DefaultConfig()
+		}
+		for _, id := range uninstallMCPIDs(installedMCPIDs(a.Name), cfg) {
 			if dryRun {
 				fmt.Printf("  [%s] Would remove MCP %s\n", a.Name, id)
 				continue
