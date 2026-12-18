@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -73,5 +76,80 @@ func TestUIHandlerRejectsCrossSiteRequests(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, tc.want)
 			}
 		})
+	}
+}
+
+func isolateUIHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("OPENCODE_CONFIG_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
+	t.Chdir(home)
+	return home
+}
+
+func uiDo(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Host = "localhost:5768"
+	if method != "GET" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	uiHandler(5768).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestUISkillSurfaceRemovesOnlyScannedDuplicates(t *testing.T) {
+	home := isolateUIHome(t)
+	var dirs []string
+	for _, root := range []string{".agents/skills", ".claude/skills"} {
+		d := filepath.Join(home, root, "dup")
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(filepath.Join(d, "SKILL.md"), []byte("x"), 0o644)
+		dirs = append(dirs, d)
+	}
+	rec := uiDo(t, "GET", "/api/skills/surface", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"duplicate"`) {
+		t.Fatalf("surface = %d %s", rec.Code, rec.Body)
+	}
+	outside := t.TempDir()
+	body, _ := json.Marshal(map[string]string{"path": outside})
+	if rec := uiDo(t, "POST", "/api/skills/surface/remove", string(body)); rec.Code != 400 {
+		t.Errorf("arbitrary path: %d", rec.Code)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal("arbitrary path deleted")
+	}
+	body, _ = json.Marshal(map[string]string{"path": dirs[1]})
+	if rec := uiDo(t, "POST", "/api/skills/surface/remove", string(body)); rec.Code != 200 {
+		t.Fatalf("remove duplicate: %d %s", rec.Code, rec.Body)
+	}
+	body, _ = json.Marshal(map[string]string{"path": dirs[0]})
+	if rec := uiDo(t, "POST", "/api/skills/surface/remove", string(body)); rec.Code != 400 {
+		t.Errorf("last copy: %d", rec.Code)
+	}
+}
+
+func TestUIDefaultModelPersistsAndWritesOpenCode(t *testing.T) {
+	home := isolateUIHome(t)
+	if rec := uiDo(t, "PUT", "/api/default-model", `{"model":"glm-5"}`); rec.Code != 200 {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body)
+	}
+	cfg, _ := config.LoadConfig()
+	if cfg.DefaultModel != "glm-5" {
+		t.Errorf("config default_model = %q", cfg.DefaultModel)
+	}
+	data, _ := os.ReadFile(filepath.Join(home, ".config", "opencode", "opencode.json"))
+	if !strings.Contains(string(data), `"opencode-admin/glm-5"`) {
+		t.Errorf("opencode.json = %s", data)
+	}
+	if rec := uiDo(t, "PUT", "/api/default-model", `{"model":""}`); rec.Code != 400 {
+		t.Errorf("empty model: %d", rec.Code)
 	}
 }

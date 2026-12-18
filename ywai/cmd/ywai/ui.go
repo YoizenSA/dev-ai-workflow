@@ -6,12 +6,14 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/agent"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 	mcppkg "github.com/Yoizen/dev-ai-workflow/ywai/internal/mcp"
+	"github.com/Yoizen/dev-ai-workflow/ywai/internal/skills"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/tokenbank"
 )
 
@@ -42,6 +44,10 @@ func uiHandler(port int) http.Handler {
 	mux.HandleFunc("/api/config", handleUIConfig)
 	mux.HandleFunc("/api/mcps", handleUIMCPs)
 	mux.HandleFunc("/api/skills", handleUISkills)
+	mux.HandleFunc("GET /api/skills/surface", handleUISkillSurface)
+	mux.HandleFunc("POST /api/skills/surface/remove", handleUISkillSurfaceRemove)
+	mux.HandleFunc("GET /api/models", handleUIModels)
+	mux.HandleFunc("PUT /api/default-model", handleUIDefaultModel)
 
 	hosts := map[string]bool{
 		fmt.Sprintf("localhost:%d", port): true,
@@ -86,8 +92,8 @@ h1 b{color:var(--rose);font-weight:600}
 h2{font:600 22px/1.2 "Inter Tight",system-ui,sans-serif;margin:0 0 14px}
 section{background:var(--card);border-radius:14px;padding:22px;margin-bottom:18px}
 label{display:block;color:var(--mut);font-size:14px;margin:12px 0 6px}
-input[type=text],input[type=password]{width:100%;font:16px Inter,system-ui;padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:#120a16;color:var(--ink)}
-input:focus-visible,button:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+input[type=text],input[type=password],select{width:100%;font:16px Inter,system-ui;padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:#120a16;color:var(--ink)}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
 .check{display:flex;gap:10px;align-items:center;margin:14px 0;color:var(--mut)}
 .check input{width:20px;height:20px;accent-color:var(--rose)}
 button{margin-top:8px;background:var(--rose);color:#1a0f1f;border:0;border-radius:8px;padding:12px 20px;min-height:44px;font:600 15px Inter,system-ui;cursor:pointer}
@@ -102,6 +108,10 @@ button{margin-top:8px;background:var(--rose);color:#1a0f1f;border:0;border-radiu
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{padding:5px 10px;border-radius:6px;background:#120a16;color:var(--mut);font-size:13px}
 .keyset{color:var(--dusk);font-size:13px}
+.chip.dup{color:var(--rose)}
+.dup-row{margin-top:14px;padding:12px;border-radius:10px;background:#120a16}
+.dup-row code{display:block;color:var(--mut);font-size:13px;margin-top:8px;overflow-wrap:anywhere}
+.dup-row button{margin-top:4px;padding:6px 12px;min-height:32px;font-size:13px}
 </style>
 </head>
 <body>
@@ -119,6 +129,9 @@ button{margin-top:8px;background:var(--rose);color:#1a0f1f;border:0;border-radiu
   <div class="check"><input type="checkbox" id="claude"><label for="claude" style="margin:0">Use TokenBank for Claude Code too (replaces your Claude login)</label></div>
   <button type="submit">Save</button><span id="cfgmsg" class="status"></span>
 </form>
+<label for="model">Default model (OpenCode)</label>
+<select id="model"><option value="">Loading…</option></select>
+<span id="modelmsg" class="status" style="margin:8px 0 0;display:block"></span>
 </section>
 
 <section>
@@ -130,6 +143,7 @@ button{margin-top:8px;background:var(--rose);color:#1a0f1f;border:0;border-radiu
 <section>
 <h2>Skills</h2>
 <div class="chips" id="skills">Loading…</div>
+<div id="dups"></div>
 </section>
 </main>
 <script>
@@ -159,10 +173,41 @@ async function loadMcps() {
   }
 }
 async function loadSkills() {
-  const d = await jget('/api/skills');
-  const el = $('skills'); el.textContent = '';
-  for (const s of d.skills || []) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = s; el.append(c); }
+  const d = await jget('/api/skills/surface');
+  const el = $('skills'), dups = $('dups'); el.textContent = ''; dups.textContent = '';
+  for (const s of d.skills || []) {
+    const flagged = s.entries.length > 1;
+    const c = document.createElement('span'); c.className = 'chip' + (flagged ? ' dup' : '');
+    c.textContent = flagged ? s.name + ' ×' + s.entries.length : s.name; el.append(c);
+    if (!flagged) continue;
+    const row = document.createElement('div'); row.className = 'dup-row';
+    const b = document.createElement('b'); b.textContent = s.name + ' · ' + s.status; row.append(b);
+    for (const e of s.entries) {
+      const p = document.createElement('code'); p.textContent = e.location + ': ' + e.path + (e.broken ? ' (broken link)' : '');
+      const btn = document.createElement('button'); btn.textContent = 'Remove this copy';
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete ' + e.path + '?')) return;
+        const res = await fetch('/api/skills/surface/remove', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path:e.path})}).then(r => r.json());
+        if (res.error) alert(res.error);
+        loadSkills();
+      });
+      row.append(p, btn);
+    }
+    dups.append(row);
+  }
 }
+async function loadModels() {
+  const d = await jget('/api/models');
+  const sel = $('model'); sel.textContent = '';
+  const none = document.createElement('option'); none.value = ''; none.textContent = d.error ? 'Unavailable: ' + d.error : '— not set —'; sel.append(none);
+  for (const m of d.models || []) { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name || m.id; sel.append(o); }
+  sel.value = d.default_model || '';
+}
+$('model').addEventListener('change', async () => {
+  if (!$('model').value) return;
+  const res = await jput('/api/default-model', {model: $('model').value});
+  if (res.error) say($('modelmsg'), res.error, false); else say($('modelmsg'), 'Default model saved', true);
+});
 $('cfg').addEventListener('submit', async e => {
   e.preventDefault();
   const body = {claude_code_tokenbank: $('claude').checked};
@@ -179,7 +224,7 @@ $('mcps').addEventListener('change', async () => {
   const res = await jput('/api/mcps', {mcp: ids});
   if (res.error) say($('mcpmsg'), res.error, false); else say($('mcpmsg'), 'MCP selection saved', true);
 });
-loadConfig(); loadMcps(); loadSkills();
+loadConfig(); loadMcps(); loadSkills(); loadModels();
 }
 </script>
 </body>
@@ -386,6 +431,91 @@ func handleUISkills(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"skills": names, "total": len(names)})
+}
+
+// handleUISkillSurface reports every skill copy OpenCode can load from the
+// UI's working directory, with duplicates and shadows flagged.
+func handleUISkillSurface(w http.ResponseWriter, r *http.Request) {
+	wd, _ := os.Getwd()
+	writeJSON(w, http.StatusOK, skills.Scan(wd))
+}
+
+// handleUISkillSurfaceRemove deletes one copy of a skill. The path is checked
+// against a fresh scan (no arbitrary paths) and the last copy is refused.
+func handleUISkillSurfaceRemove(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Path) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "path is required"})
+		return
+	}
+	wd, _ := os.Getwd()
+	if err := skills.RemoveCopy(skills.Scan(wd), body.Path); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"removed": body.Path})
+}
+
+// handleUIModels lists the TokenBank models for the default-model select.
+// The key stays server-side.
+func handleUIModels(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	out := map[string]any{"default_model": cfg.DefaultModel, "models": []any{}}
+	if cfg.TokenBankURL == "" || cfg.TokenBankAPIKey == "" {
+		out["error"] = "TokenBank not configured"
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	resp, err := tokenbank.FetchModels(cfg.TokenBankURL, cfg.TokenBankAPIKey)
+	if err != nil {
+		out["error"] = "could not fetch models"
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	type model struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	models := make([]model, 0, len(resp.Models))
+	for _, m := range resp.Models {
+		models = append(models, model{ID: m.ID, Name: m.Name})
+	}
+	sort.Slice(models, func(i, j int) bool { return models[i].ID < models[j].ID })
+	out["models"] = models
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handleUIDefaultModel stores the chosen default model and writes it to
+// OpenCode. A UI choice is explicit, so it overwrites any current `model`.
+func handleUIDefaultModel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Model string `json:"model"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Model) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "model is required"})
+		return
+	}
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	cfg.DefaultModel = strings.TrimSpace(body.Model)
+	if err := config.SaveConfig(cfg); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	if err := tokenbank.SetOpenCodeDefaultModel(cfg.DefaultModel, "", true); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 }
 
 // detectAgentsForUI returns the installable agents detected on the machine.

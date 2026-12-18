@@ -66,6 +66,8 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 	keyFlag, _ := cmd.Flags().GetString("key")
 	ponytailFlag, _ := cmd.Flags().GetBool("ponytail")
 	trailBuildFlag, _ := cmd.Flags().GetBool("trail-build")
+	modelFlag, _ := cmd.Flags().GetString("model")
+	modelFlag = strings.TrimSpace(modelFlag)
 
 	interactive := isInteractiveTerminal()
 
@@ -146,6 +148,9 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 			cfg.TokenBankURL = url
 			cfg.TokenBankAPIKey = key
 		}
+		if modelFlag != "" {
+			cfg.DefaultModel = modelFlag
+		}
 		if cfg.MCP == nil && !interactive {
 			// Persist the defaults so `mcp remove` sticks without a prompt.
 			cfg.MCP = slices.Clone(config.DefaultMCPs)
@@ -165,6 +170,12 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 		OverwriteAgents: true,
 		RestartOpenCode: true,
 	})
+	// --model is an explicit choice: it overwrites the current `model`.
+	if modelFlag != "" && !dryRun {
+		if err := tokenbank.SetOpenCodeDefaultModel(modelFlag, "", true); err != nil {
+			fmt.Printf("  Warning: default model: %v\n", err)
+		}
+	}
 	result.printFooter(mode)
 	if code := result.exitCode(); code != 0 {
 		os.Exit(code)
@@ -419,6 +430,16 @@ configuration.`,
 			fmt.Printf("  [ok]  %d extra skills available (`ywai skills`)\n", len(names))
 		} else {
 			fmt.Printf("  [warn] skills: %v\n", err)
+		}
+		wd, _ := os.Getwd()
+		for _, sk := range skills.Scan(wd).Skills {
+			if len(sk.Entries) < 2 {
+				continue
+			}
+			fmt.Printf("  [warn] %s: %s, %d copies (remove extras in `ywai ui`)\n", sk.Name, sk.Status, len(sk.Entries))
+			for _, e := range sk.Entries {
+				fmt.Printf("         %s\n", e.Path)
+			}
 		}
 
 		fmt.Println("\n── transition cleanup ──")
@@ -771,6 +792,10 @@ func configureTokenBankProviders(cfg *config.UserConfig) error {
 	if err := tokenbank.ConfigureOpenCode(cfg.TokenBankURL, cfg.TokenBankAPIKey); err != nil {
 		errs = append(errs, fmt.Errorf("opencode: %w", err))
 	}
+	// Re-apply the stored default model; a user's own `model` is kept.
+	if err := tokenbank.SetOpenCodeDefaultModel(cfg.DefaultModel, cfg.DefaultModel, false); err != nil {
+		errs = append(errs, fmt.Errorf("opencode default model: %w", err))
+	}
 	if err := tokenbank.ConfigurePi(cfg.TokenBankURL, cfg.TokenBankAPIKey); err != nil {
 		errs = append(errs, fmt.Errorf("pi: %w", err))
 	}
@@ -932,6 +957,7 @@ func init() {
 		c.Flags().String("key", "", "TokenBank API key (prefer the prompt or YWAI_TOKENBANK_KEY)")
 		c.Flags().Bool("ponytail", true, "install ponytail (YAGNI / minimal-code plugin; --ponytail=false to skip)")
 		c.Flags().Bool("trail-build", false, "install the trail-build opencode plugin (first graph build)")
+		c.Flags().String("model", "", "TokenBank model id to set as OpenCode's default model")
 	}
 	// Legacy install-only flags, accepted as deprecated no-ops for one release.
 	for _, f := range []string{"tui", "mcp", "meta-mcp", "jev-gate", "jev-compaction", "autostart"} {
