@@ -16,7 +16,13 @@ type InternalMCP struct {
 	Type        string   `json:"type"`
 	URL         string   `json:"url"`
 	Tools       []string `json:"tools"`
+	// Install is "required" or "optional"; anything else (or missing, from
+	// an older TokenBank) counts as required.
+	Install string `json:"install"`
 }
+
+// Optional reports whether the user must opt in to this server.
+func (m InternalMCP) Optional() bool { return m.Install == "optional" }
 
 // FetchMCPs lists the internal MCP servers from GET /api/setup/mcps. Any
 // failure (offline, old TokenBank without the endpoint, bad key) yields an

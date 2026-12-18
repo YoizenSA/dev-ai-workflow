@@ -46,6 +46,9 @@ type UserConfig struct {
 	// them; only these are removed when TokenBank stops serving them.
 	TokenBankMCPs []string `yaml:"tokenbank_mcps,omitempty" json:"tokenbank_mcps,omitempty"`
 
+	// TokenBankMCPsOptIn are the optional TokenBank MCP ids the user chose.
+	TokenBankMCPsOptIn []string `yaml:"tokenbank_mcps_optin,omitempty" json:"tokenbank_mcps_optin,omitempty"`
+
 	// AutoUpdate schedules a daily `ywai update --auto`. nil means on.
 	AutoUpdate *bool `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
 }
@@ -65,6 +68,7 @@ type userConfigYAML struct {
 	ClaudeCodeTokenBank bool      `yaml:"claude_code_tokenbank,omitempty"`
 	DefaultModel        string    `yaml:"default_model,omitempty"`
 	TokenBankMCPs       []string  `yaml:"tokenbank_mcps,omitempty"`
+	TokenBankMCPsOptIn  []string  `yaml:"tokenbank_mcps_optin,omitempty"`
 	AutoUpdate          *bool     `yaml:"auto_update,omitempty"`
 }
 
@@ -75,6 +79,7 @@ func (c UserConfig) MarshalYAML() (any, error) {
 		ClaudeCodeTokenBank: c.ClaudeCodeTokenBank,
 		DefaultModel:        c.DefaultModel,
 		TokenBankMCPs:       c.TokenBankMCPs,
+		TokenBankMCPsOptIn:  c.TokenBankMCPsOptIn,
 		AutoUpdate:          c.AutoUpdate,
 	}
 	if c.MCP != nil {
@@ -95,6 +100,7 @@ func (c *UserConfig) UnmarshalYAML(node *yaml.Node) error {
 		ClaudeCodeTokenBank: in.ClaudeCodeTokenBank,
 		DefaultModel:        in.DefaultModel,
 		TokenBankMCPs:       in.TokenBankMCPs,
+		TokenBankMCPsOptIn:  in.TokenBankMCPsOptIn,
 		AutoUpdate:          in.AutoUpdate,
 	}
 	if in.MCP != nil {

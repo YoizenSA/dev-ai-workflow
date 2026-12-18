@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Yoizen/dev-ai-workflow/ywai/internal/tokenbank"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -174,13 +175,7 @@ func runAutoUpdate(agentName string) int {
 	var mcps []string
 	if cfg.TokenBankURL != "" && cfg.TokenBankAPIKey != "" {
 		if served := fetchTokenBankMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey); served != nil {
-			mcps = []string{}
-			for _, m := range served {
-				if m.ID != "" && m.URL != "" {
-					mcps = append(mcps, m.ID)
-				}
-			}
-			slices.Sort(mcps)
+			mcps = tokenBankMCPKeys(served)
 		}
 	}
 	prev := loadAutoUpdateState()
@@ -371,4 +366,21 @@ func applyScheduler(cfg *config.UserConfig, dryRun bool) {
 		return
 	}
 	syncScheduler(home, runtime.GOOS, exe, cfg, dryRun)
+}
+
+// tokenBankMCPKeys is the served list as sorted "id:mode" keys, so a change
+// of install mode also triggers a re-apply.
+func tokenBankMCPKeys(served []tokenbank.InternalMCP) []string {
+	keys := []string{}
+	for _, m := range served {
+		if m.ID != "" && m.URL != "" {
+			mode := "required"
+			if m.Optional() {
+				mode = "optional"
+			}
+			keys = append(keys, m.ID+":"+mode)
+		}
+	}
+	slices.Sort(keys)
+	return keys
 }

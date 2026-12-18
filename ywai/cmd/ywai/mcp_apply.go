@@ -173,9 +173,10 @@ func removeMCPFromAgents(id string) error {
 	return nil
 }
 
-// syncTokenBankMCPs installs every MCP server TokenBank serves into every
-// agent (no opt-in, no reachability probe: the user may be off VPN) and
-// removes ids ywai installed earlier that TokenBank no longer serves. A failed
+// syncTokenBankMCPs installs every required MCP server TokenBank serves, plus
+// the optional ones the user opted in to, into every agent (no reachability
+// probe: the user may be off VPN), and removes ids ywai installed earlier
+// that are no longer served or no longer wanted. A failed
 // fetch changes nothing.
 func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool) {
 	if cfg.TokenBankURL == "" || cfg.TokenBankAPIKey == "" {
@@ -188,10 +189,14 @@ func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool
 		}
 		return
 	}
+	optIn := map[string]bool{}
+	for _, id := range cfg.TokenBankMCPsOptIn {
+		optIn[id] = true
+	}
 	keep := map[string]bool{}
 	var ids []string
 	for _, m := range served {
-		if m.ID == "" || m.URL == "" {
+		if m.ID == "" || m.URL == "" || (m.Optional() && !optIn[m.ID]) {
 			continue
 		}
 		keep[m.ID] = true
@@ -214,7 +219,7 @@ func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool
 	for _, id := range cfg.TokenBankMCPs {
 		if !keep[id] {
 			_ = removeMCPFromAgents(id)
-			fmt.Printf("  ✓ removed TokenBank MCP %s (no longer served)\n", id)
+			fmt.Printf("  ✓ removed TokenBank MCP %s (no longer served or opted out)\n", id)
 		}
 	}
 	cfg.TokenBankMCPs = ids

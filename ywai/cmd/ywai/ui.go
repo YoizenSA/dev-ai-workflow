@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -356,12 +357,12 @@ async function loadMcps() {
   keep = rows.filter(s => s.id === 'browse' && s.selected).map(s => s.id);
   tools = rows.filter(s => s.id !== 'browse');
   for (const s of tools) {
-    const tb = s.source === 'tokenbank';
-    const cb = el('input', {type:'checkbox', checked:s.selected || tb, disabled:tb, id:'t-' + s.id});
+    const tb = s.source === 'tokenbank', locked = tb && !s.optional;
+    const cb = el('input', {type:'checkbox', checked:s.selected || locked, disabled:locked, id:'t-' + s.id});
     const card = el('div', {className:'tool' + (s.selected ? ' on' : '')},
       el('label', {htmlFor:cb.id}, cb, el('span', {},
         el('b', {textContent:s.name}), el('small', {textContent:friendly[s.id] || s.description || ''}),
-        el('span', {className:'id', textContent:(s.tier === 'default' ? 'Recommended · ' : '') + (tb ? 'Included with TokenBank · from TokenBank · ' : '') + s.id}))));
+        el('span', {className:'id', textContent:(s.tier === 'default' ? 'Recommended · ' : '') + (locked ? 'Included with TokenBank · from TokenBank · ' : tb ? 'from TokenBank · ' : '') + s.id}))));
     s.cb = cb; s.inputs = [];
     if (s.url_required || (s.env || []).length) {
       const f = el('div', {className:'fields', hidden:!s.selected});
@@ -381,7 +382,7 @@ async function loadMcps() {
       s.note = el('p', {hidden:true}); f.append(s.note);
       card.append(f); s.fields = f;
     }
-    cb.addEventListener('change', () => { card.classList.toggle('on', cb.checked); if (s.fields) s.fields.hidden = !cb.checked; s.dirty = true; $('mcpmsg').textContent = ''; });
+    cb.addEventListener('change', () => { card.classList.toggle('on', cb.checked); if (s.fields) s.fields.hidden = !cb.checked; s.dirty = true; $('mcpmsg').textContent = ''; if (tb) $('mcpbtn').click(); });
     box.append(card);
   }
   state.tools = true; refreshDone();
@@ -594,6 +595,7 @@ type mcpRow struct {
 	URL         string      `json:"url,omitempty"`
 	Env         []mcpEnvRow `json:"env,omitempty"`
 	Source      string      `json:"source,omitempty"`
+	Optional    bool        `json:"optional,omitempty"`
 }
 
 // loadTokenBankMCPs registers the internal MCP servers TokenBank serves to
@@ -605,11 +607,13 @@ var loadTokenBankMCPs = func(cfg *config.UserConfig) {
 		return
 	}
 	var es []mcppkg.CatalogEntry
+	tokenBankOptional = map[string]bool{}
 	for _, m := range fetchTokenBankMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey) {
 		if m.ID == "" || m.URL == "" {
 			continue
 		}
 		es = append(es, mcppkg.CatalogEntry{ID: m.ID, Name: m.Name, Description: m.Description, Type: "remote", URL: m.URL, Tools: m.Tools, Source: "tokenbank"})
+		tokenBankOptional[m.ID] = m.Optional()
 	}
 	if len(es) == 0 {
 		if os.Getenv("YWAI_DEBUG") != "" {
@@ -618,6 +622,9 @@ var loadTokenBankMCPs = func(cfg *config.UserConfig) {
 	}
 	mcppkg.SetRemoteEntries(es)
 }
+
+// tokenBankOptional marks which loaded TokenBank ids are opt-in.
+var tokenBankOptional = map[string]bool{}
 
 // fetchTokenBankMCPs is tokenbank.FetchMCPs; a var so tests stub TokenBank.
 var fetchTokenBankMCPs = tokenbank.FetchMCPs
@@ -690,9 +697,14 @@ func mcpCatalogRows(cfg *config.UserConfig) []mcpRow {
 		}
 		rows = append(rows, r)
 	}
+	optIn := map[string]bool{}
+	for _, id := range cfg.TokenBankMCPsOptIn {
+		optIn[id] = true
+	}
 	for _, e := range mcppkg.RemoteEntries() {
-		// Served by TokenBank = always installed by setup/update; not a choice.
-		rows = append(rows, mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: "tokenbank", Selected: true, Source: e.Source})
+		// Required = always installed by setup/update; optional = user choice.
+		opt := tokenBankOptional[e.ID]
+		rows = append(rows, mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: "tokenbank", Selected: !opt || optIn[e.ID], Source: e.Source, Optional: opt})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return rows
@@ -730,6 +742,7 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			loadTokenBankMCPs(cfg)
 		}
 		want := map[string]bool{}
+		optIn := []string{}
 		for _, id := range body.MCP {
 			id = strings.TrimSpace(id)
 			if _, known := mcppkg.CatalogByID(id); !known && !wiredByYwai[id] {
@@ -737,7 +750,10 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if e, _ := mcppkg.CatalogByID(id); e.Source == "tokenbank" {
-				continue // managed by setup/update, never a UI selection
+				if tokenBankOptional[id] {
+					optIn = append(optIn, id)
+				}
+				continue // required ones are managed by setup/update
 			}
 			want[id] = true
 		}
@@ -808,9 +824,17 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		cfg.MCP = kept
+		sort.Strings(optIn)
+		optInChanged := !slices.Equal(optIn, sortedCopy(cfg.TokenBankMCPsOptIn))
+		if optInChanged {
+			cfg.TokenBankMCPsOptIn = optIn
+		}
 		if err := config.SaveConfig(cfg); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
+		}
+		if optInChanged {
+			syncTokenBankMCPs(cfg, detectAgentsForUI(), false)
 		}
 		for _, in := range installs {
 			for _, a := range detectAgentsForUI() {
@@ -1043,4 +1067,10 @@ func handleUIAutoUpdate(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 	}
+}
+
+func sortedCopy(in []string) []string {
+	out := slices.Clone(in)
+	sort.Strings(out)
+	return out
 }

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -332,5 +333,53 @@ func TestSyncTokenBankGrafanaOverwritesOldEntry(t *testing.T) {
 	entry, _ := openCodeServers(t)["grafana"].(map[string]any)
 	if entry["url"] != "http://g/mcp" || entry["enabled"] == false {
 		t.Errorf("grafana entry = %v", entry)
+	}
+}
+
+// Optional TokenBank MCPs are a normal choice: unselected until opted in, and
+// a save stores the opt-in and installs/removes right away.
+func TestUIMCPsOptionalTokenBankOptIn(t *testing.T) {
+	isolateUIHome(t)
+	fakeUIAgents(t)
+	stubTokenBankFetch(t, []tokenbank.InternalMCP{
+		{ID: "req", Name: "Req", URL: "http://req/mcp"},
+		{ID: "opt", Name: "Opt", URL: "http://opt/mcp", Install: "optional"},
+	})
+	tbConfig(t)
+	type row struct {
+		ID       string `json:"id"`
+		Selected bool   `json:"selected"`
+		Optional bool   `json:"optional"`
+	}
+	get := func() map[string]row {
+		var rows []row
+		_ = json.Unmarshal(uiDo(t, "GET", "/api/mcps", "").Body.Bytes(), &rows)
+		m := map[string]row{}
+		for _, r := range rows {
+			m[r.ID] = r
+		}
+		return m
+	}
+	m := get()
+	if !m["req"].Selected || m["req"].Optional || m["opt"].Selected || !m["opt"].Optional {
+		t.Fatalf("rows = %+v", m)
+	}
+	if rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":["opt"]}`); rec.Code != 200 {
+		t.Fatalf("opt in = %d %s", rec.Code, rec.Body)
+	}
+	if cfg, _ := config.LoadConfig(); !slices.Equal(cfg.TokenBankMCPsOptIn, []string{"opt"}) || len(cfg.MCP) != 0 {
+		t.Errorf("optin = %v mcp = %v", cfg.TokenBankMCPsOptIn, cfg.MCP)
+	}
+	if !get()["opt"].Selected {
+		t.Error("opted-in row not selected")
+	}
+	if _, ok := openCodeServers(t)["opt"]; !ok {
+		t.Error("opt-in did not install")
+	}
+	if rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":[]}`); rec.Code != 200 {
+		t.Fatalf("opt out = %d %s", rec.Code, rec.Body)
+	}
+	if _, ok := openCodeServers(t)["opt"]; ok {
+		t.Error("opt-out did not remove")
 	}
 }

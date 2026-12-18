@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/agent"
@@ -98,5 +99,58 @@ func TestSyncTokenBankMCPsFetchFailureIsNoop(t *testing.T) {
 	cfg, _ := config.LoadConfig()
 	if len(cfg.TokenBankMCPs) != 1 {
 		t.Errorf("managed = %v", cfg.TokenBankMCPs)
+	}
+}
+
+func TestSyncTokenBankMCPsOptionalNeedsOptIn(t *testing.T) {
+	isolateUIHome(t)
+	stubTokenBankFetch(t, []tokenbank.InternalMCP{
+		{ID: "req", URL: "http://req/mcp", Install: "required"},
+		{ID: "legacy", URL: "http://legacy/mcp"}, // missing field = required
+		{ID: "opt", URL: "http://opt/mcp", Install: "optional"},
+	})
+	cfg := tbConfig(t)
+	syncTokenBankMCPs(cfg, tbAgents, false)
+	s := openCodeServers(t)
+	for _, id := range []string{"req", "legacy"} {
+		if _, ok := s[id]; !ok {
+			t.Errorf("required %s not installed", id)
+		}
+	}
+	if _, ok := s["opt"]; ok {
+		t.Error("optional installed without opt-in")
+	}
+	cfg.TokenBankMCPsOptIn = []string{"opt"}
+	syncTokenBankMCPs(cfg, tbAgents, false)
+	if _, ok := openCodeServers(t)["opt"]; !ok {
+		t.Error("opted-in optional not installed")
+	}
+	cfg.TokenBankMCPsOptIn = nil
+	syncTokenBankMCPs(cfg, tbAgents, false)
+	if _, ok := openCodeServers(t)["opt"]; ok {
+		t.Error("opt-out did not remove managed optional")
+	}
+}
+
+func TestSyncTokenBankMCPsRequiredToOptionalRemoves(t *testing.T) {
+	isolateUIHome(t)
+	stubTokenBankFetch(t, []tokenbank.InternalMCP{{ID: "x", URL: "http://x/mcp"}})
+	cfg := tbConfig(t)
+	syncTokenBankMCPs(cfg, tbAgents, false)
+	stubTokenBankFetch(t, []tokenbank.InternalMCP{{ID: "x", URL: "http://x/mcp", Install: "optional"}})
+	syncTokenBankMCPs(cfg, tbAgents, false)
+	if _, ok := openCodeServers(t)["x"]; ok {
+		t.Error("required->optional entry kept without opt-in")
+	}
+	if len(cfg.TokenBankMCPs) != 0 {
+		t.Errorf("managed = %v", cfg.TokenBankMCPs)
+	}
+}
+
+func TestTokenBankMCPKeysIncludeInstallMode(t *testing.T) {
+	a := tokenBankMCPKeys([]tokenbank.InternalMCP{{ID: "x", URL: "u"}})
+	b := tokenBankMCPKeys([]tokenbank.InternalMCP{{ID: "x", URL: "u", Install: "optional"}})
+	if slices.Equal(a, b) {
+		t.Errorf("install mode change not detected: %v", a)
 	}
 }
