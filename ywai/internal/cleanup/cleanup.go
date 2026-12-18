@@ -45,6 +45,10 @@ const quotaPlugin = "@slkiser/opencode-quota"
 // skill registry on every prompt.
 const retiredHookMarker = "skill-registry refresh"
 
+// wristHookMarker matches the Claude Code hooks ywai wired to its retired
+// claude-wrist-hook.py script.
+const wristHookMarker = ".ywai/claude-wrist-hook.py"
+
 // codegraphPackage is the retired CodeGraph indexer CLI. Graft replaced it.
 const codegraphPackage = "@colbymchenry/codegraph"
 
@@ -63,6 +67,11 @@ type Options struct {
 // Run executes every cleanup pass and returns the actions performed (Apply)
 // or that would be performed (dry run).
 func Run(opts Options) []string {
+	// Every pass joins paths onto Home: an empty or relative Home would turn
+	// them into paths under the current directory.
+	if !filepath.IsAbs(opts.Home) {
+		return nil
+	}
 	ocDir := filepath.Join(opts.Home, ".config", "opencode")
 	c := &collector{opts: opts}
 	c.cleanSkillRegistry(opts.Home, opts.Repo)
@@ -79,6 +88,7 @@ func Run(opts Options) []string {
 	c.cleanQuota(ocDir)
 	c.cleanSubagentStatusline(ocDir)
 	c.cleanRetiredHooks(filepath.Join(opts.Home, ".claude", "settings.json"))
+	c.removePath(filepath.Join(opts.Home, ".ywai", "claude-wrist-hook.py"), "retired Claude hook script")
 	c.cleanCodegraph(opts.Repo)
 	c.cleanLegacyControlServer(opts.Home)
 	return c.actions
@@ -414,7 +424,7 @@ func (c *collector) cleanRetiredHooks(settingsPath string) {
 		}
 		kept := make([]any, 0, len(groups))
 		for _, g := range groups {
-			if hookMatches(g, retiredHookMarker) {
+			if hookMatches(g, retiredHookMarker) || hookMatches(g, wristHookMarker) {
 				changed = true
 				c.logf("%s retired %q hook group from %s", c.verb(), event, settingsPath)
 				continue

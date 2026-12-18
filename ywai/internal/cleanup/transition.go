@@ -3,7 +3,6 @@ package cleanup
 import (
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"sync"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 )
 
 // Retired role-agent templates and the curated AGENTS.md template ywai used to
@@ -453,7 +454,6 @@ func (c *collector) cleanRetiredPlugins(home, ocDir string) {
 // --- default_agent -----------------------------------------------------------
 
 var cleanupManagedDefaultAgents = map[string]bool{
-	"":                    true,
 	"build":               true,
 	"plan":                true,
 	"orchestrator":        true,
@@ -462,41 +462,20 @@ var cleanupManagedDefaultAgents = map[string]bool{
 	"qa-orchestrator":     true,
 }
 
-// isYwaiManagedDefault reports whether default_agent=name is ywai's to remove:
-// a value ywai used to write, or a retired ywai role agent that no longer has
-// a file under agents/. A retired name backed by a file the user still has is
-// left alone — that default points at a real agent.
-func (c *collector) isYwaiManagedDefault(ocDir, name string) bool {
-	if cleanupManagedDefaultAgents[name] {
-		return true
-	}
-	if _, retired := retiredAgentTemplates()[name]; !retired {
-		return false
-	}
-	_, err := os.Stat(filepath.Join(ocDir, "agents", name+".md"))
-	return errors.Is(err, fs.ErrNotExist)
-}
-
-// cleanDefaultAgent drops opencode.json's default_agent when it holds a value
-// ywai itself could have written, or when it names a ywai role agent that the
-// sweep just removed and that no longer exists as a file. In both cases the
-// default is ywai's to undo; any other value is a deliberate user choice.
+// cleanDefaultAgent drops opencode.json(c)'s default_agent when it holds a
+// value ywai itself wrote. Any other value is a deliberate user choice.
 func (c *collector) cleanDefaultAgent(ocDir string) {
-	configPath := filepath.Join(ocDir, "opencode.json")
-	data, err := os.ReadFile(configPath)
+	configPath := config.FindJSONCPath(ocDir, "opencode")
+	root, err := config.ReadJSONC(configPath)
 	if err != nil {
 		return
-	}
-	var root map[string]any
-	if err := json.Unmarshal(data, &root); err != nil {
-		return // filterOpenCodePlugins already warned about this file
 	}
 	raw, ok := root["default_agent"]
 	if !ok {
 		return
 	}
 	name, isStr := raw.(string)
-	if !isStr || !c.isYwaiManagedDefault(ocDir, strings.TrimSpace(name)) {
+	if !isStr || !cleanupManagedDefaultAgents[strings.TrimSpace(name)] {
 		return
 	}
 	delete(root, "default_agent")
@@ -504,13 +483,8 @@ func (c *collector) cleanDefaultAgent(ocDir string) {
 	if !c.opts.Apply {
 		return
 	}
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		fmt.Printf("  WARNING: could not re-encode %s: %v\n", configPath, err)
-		return
-	}
-	if err := os.WriteFile(configPath, append(out, '\n'), 0o644); err != nil {
-		fmt.Printf("  WARNING: could not write %s: %v\n", configPath, err)
+	if err := config.WriteJSONC(configPath, root); err != nil {
+		fmt.Printf("  WARNING: %v\n", err)
 	}
 }
 
@@ -546,7 +520,8 @@ func (c *collector) cleanAgentsMd(home string) {
 	path := filepath.Join(home, ".config", "opencode", "AGENTS.md")
 	if data, err := os.ReadFile(path); err == nil {
 		content := string(data)
-		if template != "" && strings.TrimSpace(content) == template {
+		bare := strings.TrimSpace(ywaiMarkerBlockRe.ReplaceAllString(content, "\n"))
+		if template != "" && bare == template {
 			c.removePath(path, "curated ywai AGENTS.md template")
 		} else {
 			cleaned := stripYwaiMarkerBlocks(content)
@@ -639,9 +614,11 @@ func (c *collector) cleanConfigMigration(home string) {
 		}
 	}
 
+	yamlOK := true
 	yamlChanged := !reflect.DeepEqual(original, merged) || (!yamlExists && len(merged) > 0)
 	if yamlChanged && (yamlExists || len(merged) > 0) {
 		if c.opts.Apply {
+			yamlOK = false
 			if err := os.MkdirAll(yw, 0o755); err != nil {
 				fmt.Printf("  WARNING: could not create %s: %v\n", yw, err)
 			} else {
@@ -651,6 +628,7 @@ func (c *collector) cleanConfigMigration(home string) {
 				} else if err := os.WriteFile(yamlPath, out, 0o600); err != nil {
 					fmt.Printf("  WARNING: could not write %s: %v\n", yamlPath, err)
 				} else {
+					yamlOK = true
 					_ = os.Chmod(yamlPath, 0o600)
 					c.logf("updated %s (config migration)", yamlPath)
 				}
@@ -660,7 +638,8 @@ func (c *collector) cleanConfigMigration(home string) {
 		}
 	}
 
-	if jsonExists && jsonOK {
+	// Only drop the JSON once its keys are safely in config.yaml.
+	if jsonExists && jsonOK && yamlOK {
 		c.removePath(jsonPath, "legacy config.json")
 	}
 }

@@ -297,10 +297,8 @@ func TestCleanDefaultAgentOnlyManagedValues(t *testing.T) {
 		{"build", true, ""},
 		{"plan", true, ""},
 		{"qa", true, ""},
-		{"", true, ""},
-		// dev was a ywai role agent (Q1 removed it): a dangling default goes,
-		// a default backed by a file the user still has stays.
-		{"dev", true, ""},
+		// Only the agreed set: any other value is the user's.
+		{"dev", false, ""},
 		{"dev", false, "dev.md"},
 		{"my-agent", false, ""},
 	}
@@ -593,5 +591,74 @@ func TestCleanRemovesOrphanedWorkflowCommands(t *testing.T) {
 		} else if mustRead(t, p) != body {
 			t.Errorf("command that is not ywai's was modified: %s", p)
 		}
+	}
+}
+
+func TestCleanDefaultAgentInJSONC(t *testing.T) {
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	mustWrite(t, filepath.Join(oc, "opencode.jsonc"), "{\n  // mine\n  \"default_agent\": \"orchestrator\",\n  \"model\": \"keep\"\n}\n")
+	Run(Options{Home: home, Apply: true})
+	got := mustRead(t, filepath.Join(oc, "opencode.jsonc"))
+	if strings.Contains(got, "default_agent") || !strings.Contains(got, "keep") {
+		t.Errorf("opencode.jsonc default_agent not cleaned:\n%s", got)
+	}
+}
+
+func TestCleanAgentsMdTemplatePlusTrailBlockRemoved(t *testing.T) {
+	home := t.TempDir()
+	template := strings.TrimSpace(mustRead(t, "agents_md_template.md"))
+	path := filepath.Join(home, ".config", "opencode", "AGENTS.md")
+	mustWrite(t, path, template+"\n\n<!-- BEGIN ywai:trail-learnings -->\nrule\n<!-- END ywai:trail-learnings -->\n")
+	Run(Options{Home: home, Apply: true})
+	if exists(path) {
+		t.Error("template plus ywai blocks only should be removed")
+	}
+}
+
+func TestCleanKeepsConfigJSONWhenYAMLWriteFails(t *testing.T) {
+	home := t.TempDir()
+	yw := filepath.Join(home, ".ywai")
+	jsonPath := filepath.Join(yw, "config.json")
+	mustWrite(t, jsonPath, `{"tokenbank_api_key":"secret"}`)
+	// A directory where config.yaml should go makes the write fail.
+	if err := os.MkdirAll(filepath.Join(yw, "config.yaml"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	Run(Options{Home: home, Apply: true})
+	if !exists(jsonPath) {
+		t.Error("config.json deleted although config.yaml was never written")
+	}
+}
+
+func TestRunRefusesEmptyOrRelativeHome(t *testing.T) {
+	dir := t.TempDir()
+	body := retiredTemplate(t, "ask")
+	t.Chdir(dir)
+	ask := filepath.Join(dir, ".config", "opencode", "agents", "ask.md")
+	mustWrite(t, ask, withFrontmatter(body))
+	for _, home := range []string{"", "."} {
+		if got := Run(Options{Home: home, Apply: true}); len(got) != 0 {
+			t.Errorf("Run(Home=%q) acted: %v", home, got)
+		}
+	}
+	if !exists(ask) {
+		t.Error("cwd file removed")
+	}
+}
+
+func TestCleanRemovesWristHook(t *testing.T) {
+	home := t.TempDir()
+	script := filepath.Join(home, ".ywai", "claude-wrist-hook.py")
+	mustWrite(t, script, "print()")
+	settings := filepath.Join(home, ".claude", "settings.json")
+	mustWrite(t, settings, `{"model":"keep","hooks":{"Stop":[{"hooks":[{"type":"command","command":"python3 `+script+`"}]},{"hooks":[{"type":"command","command":"mine"}]}],"PreToolUse":[{"hooks":[{"type":"command","command":"python3 ~/.ywai/claude-wrist-hook.py pre"}]}]}}`)
+	Run(Options{Home: home, Apply: true})
+	if exists(script) {
+		t.Error("wrist hook script should be removed")
+	}
+	got := mustRead(t, settings)
+	if strings.Contains(got, "claude-wrist-hook") || !strings.Contains(got, "mine") || !strings.Contains(got, "keep") {
+		t.Errorf("unexpected settings.json:\n%s", got)
 	}
 }
