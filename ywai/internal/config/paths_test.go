@@ -125,3 +125,28 @@ func TestClaudePathsHonorClaudeConfigDir(t *testing.T) {
 		t.Errorf("agents = %s, want %s", got, want)
 	}
 }
+
+// Removing every MCP is a choice: an explicit empty selection must survive a
+// save/load round trip instead of falling back to the defaults.
+func TestMCPSelectionEmptyIsExplicit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := SaveConfig(&UserConfig{MCP: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.EffectiveMCP(); len(got) != 0 {
+		t.Errorf("EffectiveMCP = %v, want explicit empty", got)
+	}
+	if err := SaveConfig(&UserConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = LoadConfig()
+	if got := cfg.EffectiveMCP(); len(got) != len(DefaultMCPs) {
+		t.Errorf("unset selection = %v, want defaults", got)
+	}
+}

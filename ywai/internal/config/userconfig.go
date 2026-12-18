@@ -31,8 +31,9 @@ type UserConfig struct {
 	Agents []string `yaml:"agents,omitempty" json:"agents,omitempty"`
 
 	// MCP lists the MCP server ids ywai installs (defaults + opt-ins).
-	// When empty or absent, the DefaultMCPs apply.
-	MCP []string `yaml:"mcp,omitempty" json:"mcp,omitempty"`
+	// nil (key absent) means the DefaultMCPs; an empty list is an explicit
+	// "no MCPs" and is persisted as `mcp: []`.
+	MCP []string `yaml:"-" json:"mcp,omitempty"`
 
 	// TokenBank proxy configuration
 	TokenBankURL    string `yaml:"tokenbank_url,omitempty" json:"tokenbank_url,omitempty"`
@@ -49,11 +50,51 @@ type UserConfig struct {
 	ClaudeCodeTokenBank bool `yaml:"claude_code_tokenbank,omitempty" json:"claude_code_tokenbank,omitempty"`
 }
 
+// userConfigYAML is UserConfig's on-disk shape: MCP is a pointer so a nil
+// selection is omitted while an empty one is written.
+type userConfigYAML struct {
+	Agents              []string  `yaml:"agents,omitempty"`
+	MCP                 *[]string `yaml:"mcp,omitempty"`
+	TokenBankURL        string    `yaml:"tokenbank_url,omitempty"`
+	TokenBankAPIKey     string    `yaml:"tokenbank_api_key,omitempty"`
+	VisionModel         string    `yaml:"vision_model,omitempty"`
+	ClaudeCodeTokenBank bool      `yaml:"claude_code_tokenbank,omitempty"`
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (c UserConfig) MarshalYAML() (any, error) {
+	out := userConfigYAML{
+		Agents: c.Agents, TokenBankURL: c.TokenBankURL, TokenBankAPIKey: c.TokenBankAPIKey,
+		VisionModel: c.VisionModel, ClaudeCodeTokenBank: c.ClaudeCodeTokenBank,
+	}
+	if c.MCP != nil {
+		mcp := c.MCP
+		out.MCP = &mcp
+	}
+	return out, nil
+}
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (c *UserConfig) UnmarshalYAML(node *yaml.Node) error {
+	var in userConfigYAML
+	if err := node.Decode(&in); err != nil {
+		return err
+	}
+	*c = UserConfig{
+		Agents: in.Agents, TokenBankURL: in.TokenBankURL, TokenBankAPIKey: in.TokenBankAPIKey,
+		VisionModel: in.VisionModel, ClaudeCodeTokenBank: in.ClaudeCodeTokenBank,
+	}
+	if in.MCP != nil {
+		c.MCP = append([]string{}, (*in.MCP)...)
+	}
+	return nil
+}
+
 // EffectiveMCP returns the MCP ids ywai should have installed: the user's
-// chosen set when set, the defaults otherwise.
+// chosen set when set (even empty), the defaults otherwise.
 func (c *UserConfig) EffectiveMCP() []string {
-	if c != nil && len(c.MCP) > 0 {
-		return append([]string(nil), c.MCP...)
+	if c != nil && c.MCP != nil {
+		return append([]string{}, c.MCP...)
 	}
 	return append([]string(nil), DefaultMCPs...)
 }
