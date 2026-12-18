@@ -217,6 +217,42 @@ func handleUIConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// mcpCatalogRows builds the UI's MCP table: every catalog id exactly once,
+// with the most specific tier label (default > setup option > opt-in).
+func mcpCatalogRows(cfg *config.UserConfig) []struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Tier     string `json:"tier"`
+	Selected bool   `json:"selected"`
+} {
+	selected := map[string]bool{}
+	for _, id := range cfg.EffectiveMCP() {
+		selected[id] = true
+	}
+	type row = struct {
+		ID       string `json:"id"`
+		Name     string `json:"name"`
+		Tier     string `json:"tier"`
+		Selected bool   `json:"selected"`
+	}
+	tier := map[string]string{}
+	for _, e := range mcppkg.Catalog() {
+		tier[e.ID] = "opt-in"
+	}
+	for _, id := range config.OptInMCPs {
+		tier[id] = "setup option"
+	}
+	for _, id := range config.DefaultMCPs {
+		tier[id] = "default"
+	}
+	var rows []row
+	for _, e := range mcppkg.Catalog() {
+		rows = append(rows, row{ID: e.ID, Name: e.Name, Tier: tier[e.ID], Selected: selected[e.ID]})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	return rows
+}
+
 // handleUIMCPs lists the catalog with each server's selection state; a PUT
 // with {"mcp": [ids]} replaces the selection.
 func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
@@ -227,28 +263,7 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		selected := map[string]bool{}
-		for _, id := range cfg.EffectiveMCP() {
-			selected[id] = true
-		}
-		type row struct {
-			ID       string `json:"id"`
-			Name     string `json:"name"`
-			Tier     string `json:"tier"`
-			Selected bool   `json:"selected"`
-		}
-		rows := []row{}
-		for _, e := range mcppkg.Catalog() {
-			rows = append(rows, row{ID: e.ID, Name: e.Name, Tier: "opt-in", Selected: selected[e.ID]})
-		}
-		for _, id := range config.DefaultMCPs {
-			rows = append(rows, row{ID: id, Name: id, Tier: "default", Selected: selected[id]})
-		}
-		for _, id := range config.OptInMCPs {
-			rows = append(rows, row{ID: id, Name: mcpDisplayName(id), Tier: "setup option", Selected: selected[id]})
-		}
-		sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
-		writeJSON(w, http.StatusOK, rows)
+		writeJSON(w, http.StatusOK, mcpCatalogRows(cfg))
 	case http.MethodPut, http.MethodPost:
 		var body struct {
 			MCP []string `json:"mcp"`
