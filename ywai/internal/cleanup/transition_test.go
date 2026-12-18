@@ -130,9 +130,15 @@ func TestCleanWorkflowsRemovesJsonAndExports(t *testing.T) {
 	mustWrite(t, filepath.Join(oc, "agents", "patrol-orchestrator.md"), "---\ndescription: x\n---\n\nx")
 	mustWrite(t, filepath.Join(oc, "agents", "patrol-scenario-runner.md"), "---\ndescription: x\n---\n\nx")
 	mustWrite(t, filepath.Join(oc, "agents", "patrol-qa-feedback.md"), "---\ndescription: x\n---\n\nx")
-	mustWrite(t, filepath.Join(oc, "commands", "patrol.md"), "run patrol")
+	mustWrite(t, filepath.Join(oc, "agents", ".ywai-groups.json"),
+		`{"patrol-orchestrator":"patrol","patrol-scenario-runner":"patrol","patrol-qa-feedback":"patrol"}`)
+	mustWrite(t, filepath.Join(oc, "commands", "patrol.md"), "---\ndescription: x\nagent: patrol-orchestrator\n---\n\nrun patrol")
+	mustWrite(t, filepath.Join(claude, "commands", "patrol.md"), "---\nagent: patrol-orchestrator\n---\nrun patrol")
+
+	// Same names, no ownership proof: a user file stays.
 	mustWrite(t, filepath.Join(claude, "agents", "patrol-orchestrator.md"), "x")
-	mustWrite(t, filepath.Join(claude, "commands", "patrol.md"), "run patrol")
+	mustWrite(t, filepath.Join(claude, "commands", "ship.md"), "my own ship command")
+	mustWrite(t, filepath.Join(workflows, "ship.json"), `{"id":"ship","name":"ship","nodes":[]}`)
 
 	// Unrelated user agent/command that share no workflow prefix.
 	mustWrite(t, filepath.Join(oc, "agents", "patrol-custom.md"), "user agent")
@@ -146,7 +152,6 @@ func TestCleanWorkflowsRemovesJsonAndExports(t *testing.T) {
 		filepath.Join(oc, "agents", "patrol-scenario-runner.md"),
 		filepath.Join(oc, "agents", "patrol-qa-feedback.md"),
 		filepath.Join(oc, "commands", "patrol.md"),
-		filepath.Join(claude, "agents", "patrol-orchestrator.md"),
 		filepath.Join(claude, "commands", "patrol.md"),
 	} {
 		if exists(p) {
@@ -157,6 +162,8 @@ func TestCleanWorkflowsRemovesJsonAndExports(t *testing.T) {
 		filepath.Join(workflows, "notes.txt"),
 		filepath.Join(oc, "agents", "patrol-custom.md"),
 		filepath.Join(oc, "commands", "my-command.md"),
+		filepath.Join(claude, "agents", "patrol-orchestrator.md"),
+		filepath.Join(claude, "commands", "ship.md"),
 	} {
 		if !exists(p) {
 			t.Errorf("%s must be kept", p)
@@ -485,59 +492,40 @@ func TestCleanLegacyConfigJSONOnlyUnknownKeys(t *testing.T) {
 	}
 }
 
-// TestCleanRemovesGeneratedAgentsInEveryHost pins the "de todo" rule: in the
-// hosts that keep agent files in a generated format (Claude Code, pi, omp),
-// an agent is ywai's when its name is one ywai shipped AND its frontmatter is
-// the one ywai's installers/exporters write. Files that only share a name
-// with a ywai agent, or that were authored by something else (Claude-native
-// tools, a claude tier model, extra keys, no frontmatter), are never touched.
+// TestCleanRemovesGeneratedAgentsInEveryHost pins ownership: in Claude Code,
+// cursor, pi and omp an agent file goes only when its prompt body matches a
+// template ywai shipped, or when a ywai group sidecar in that directory lists
+// it. A name and a ywai-looking frontmatter are not proof: a hand-written
+// architect.md with name/description/tools stays.
 func TestCleanRemovesGeneratedAgentsInEveryHost(t *testing.T) {
 	home := t.TempDir()
 	claude := filepath.Join(home, ".claude", "agents")
+	cursor := filepath.Join(home, ".cursor", "agents")
 	pi := filepath.Join(home, ".pi", "agent", "agents")
 	omp := filepath.Join(home, ".omp", "agent", "agents")
+	devBody := retiredTemplate(t, "dev")
+
+	mustWrite(t, filepath.Join(omp, ".ywai-groups.json"), `{"architect":"core","reviewer":"core"}`)
 
 	gone := map[string]string{
-		// Role profiles as InstallClaude wrote them (older prompt + model
-		// line added by the model-profile apply): not a template match.
-		filepath.Join(claude, "core", "dev.md"):          "---\nname: core/dev\ndescription: >\n  Implementation-focused developer agent.\ntools: Read, Edit, Write, Bash, Glob, Grep, LSP, ASTGrep, WebSearch, CodeSearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Dev Agent\n\nold prompt\n",
-		filepath.Join(claude, "core", "orchestrator.md"): "---\nname: core/orchestrator\ndescription: >\n  Technical lead.\ntools: Read,Edit,Write,Glob,Grep,WebSearch,CodeSearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Orchestrator\n\nold prompt\n",
-		// Roles ywai shipped before the retired set.
-		filepath.Join(claude, "core", "architect.md"): "---\nname: core/architect\ndescription: >\n  Architecture and design agent.\ntools: Read, Glob, Grep, LSP, ASTGrep, WebSearch, CodeSearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Architect\n",
-		filepath.Join(claude, "core", "memory.md"):    "---\nname: core/memory\ndescription: >\n  Memory consolidation specialist.\ntools: Read, Glob, Grep, CodeSearch\nmodel: opencode-admin/x\n---\n\n# Memory\n",
-		// An older group layout.
-		filepath.Join(claude, "qa-automation", "qa-dev.md"): "---\nname: qa-automation/qa-dev\ndescription: >\n  QA developer agent.\ntools: Read, Edit, Write, Bash, Glob, Grep, LSP, ASTGrep, WebSearch, CodeSearch\nmodel: opencode-admin/x\n---\n\n# QA Developer Agent\n",
-		// Workflow exports (opencode-style tool ids in a Claude/pi file).
-		filepath.Join(claude, "goal-backend.md"):           "---\nname: goal-backend\ndescription: Backend development of the approved plan.\ntools: bash,trail_*,context7_*,edit,glob,grep,read,skill,write\n---\n\n# Dev Agent\n",
-		filepath.Join(claude, "goal-reviewer.md"):          "---\nname: goal-reviewer\ndescription: Reviews the plan.\ntools: read,glob,grep\n---\n\n# Reviewer\n",
-		filepath.Join(claude, "qa-exploratory-dev-fix.md"): "---\nname: qa-exploratory-dev-fix\ndescription: Fix.\ntools: bash,read,edit\n---\n\nfix\n",
-		// The exporter writes `model: inherit` on an orchestrator node. That
-		// value is also valid in Claude Code, so it only counts when the name
-		// is a workflow export and the tools are opencode-style ids.
-		filepath.Join(claude, "goal-orchestrator.md"): "---\nname: goal-orchestrator\ndescription: Technical lead orchestrating the feature delivery cycle.\ntools: context7_*,glob,graft_*,grep,question,read,skill,task\nmodel: inherit\n---\n\n# Orchestrator\n",
-		// pi / omp installers.
-		filepath.Join(pi, "core", "architect.md"): "---\nname: core/architect\ndescription: >\n  Architecture and design agent.\ntools: read, glob, grep, webfetch, websearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Architect Agent\n",
-		filepath.Join(omp, "qa-dev.md"):           "---\nname: qa-dev\ndescription: >\n  QA developer agent.\ntools: read, edit, write, bash, glob, grep, web_search, task, ask\nmodel: opencode-admin/x\n---\n\n# QA Developer Agent\n",
-		filepath.Join(omp, "architect.md"):        "---\nname: architect\ndescription: >\n  Architecture and design agent.\ntools: read, glob, grep, web_search, task, ask\nmodel: opencode-admin/x\n---\n\n# Architect\n",
-		filepath.Join(omp, "goal-backend.md"):     "---\nname: goal-backend\ndescription: Backend development of the approved plan.\ntools: bash,codegraph_*,context7_*,edit,glob,grep,read,skill,write\n---\n\n# Dev Agent\n",
+		// Template body under ywai's generated frontmatter.
+		filepath.Join(claude, "core", "dev.md"): "---\nname: core/dev\ndescription: >\n  Dev.\ntools: Read, Edit\nmodel: opencode-admin/x\n---\n\n" + devBody + "\n",
+		filepath.Join(cursor, "dev.md"):         withFrontmatter(devBody),
+		filepath.Join(pi, "core", "dev.md"):     withFrontmatter(devBody),
+		// Listed in the omp sidecar: ywai installed it.
+		filepath.Join(omp, "architect.md"): "---\nname: architect\ndescription: >\n  Architecture.\ntools: read, glob\n---\n\n# Architect\n",
 	}
 	keep := map[string]string{
-		// reviewer stays (Q1).
-		filepath.Join(claude, "core", "reviewer.md"): "---\nname: core/reviewer\ndescription: >\n  Code review agent.\ntools: Read, Glob, Grep, LSP, ASTGrep, CodeSearch\nmodel: opencode-admin/x\n---\n\n# Reviewer Agent\n",
-		filepath.Join(omp, "reviewer.md"):            "---\nname: reviewer\ndescription: >\n  Code review agent.\ntools: read, bash, glob, grep, task, ask\n---\n\n# Reviewer Agent\n",
-		// Same name, but not ywai's generated frontmatter.
-		filepath.Join(claude, "dev.md"): "---\nname: dev\ndescription: My own dev agent.\ntools: Read, Edit, mcp__plugin_engram_engram__mem_search\nmodel: sonnet\n---\n\nmine\n",
-		filepath.Join(omp, "dev.md"):    "---\nname: dev\ndescription: Mine.\ntools: read, edit\ncolor: blue\n---\n\nmine\n",
-		filepath.Join(pi, "dev.md"):     "# dev\n\nno frontmatter at all\n",
-		// Authored by Claude-native tooling or gentle-ai: names ywai never shipped.
-		filepath.Join(claude, "jd-judge-a.md"):  "---\nname: jd-judge-a\ndescription: >\n  Adversarial code reviewer.\nmodel: sonnet\ntools: Read, Glob, Grep, mcp__plugin_engram_engram__mem_search\n---\n\njudge\n",
-		filepath.Join(claude, "sdd-apply.md"):   "---\nname: sdd-apply\ndescription: >\n  Implement code changes.\nmodel: sonnet\ntools: Read, Edit, Write, Glob, Grep, Bash\n---\n\nsdd\n",
-		filepath.Join(claude, "review-risk.md"): "---\nname: review-risk\ndescription: R1 Risk reviewer.\nmodel: sonnet\ntools: Read, Grep, Glob\n---\n\n# R1\n",
-		// `model: inherit` with Claude-style tools is a Claude Code agent that
-		// merely shares its name with a ywai role.
-		filepath.Join(claude, "planning.md"):     "---\nname: planning\ndescription: >\n  My own planning agent.\nmodel: inherit\ntools: Read, Edit, Bash\n---\n\nmine\n",
-		filepath.Join(pi, "gentle-ai-worker.md"): "---\nname: gentle-ai-worker\ndescription: Scoped writer.\ntools: read, grep, find, edit, write\n---\n\nworker\n",
-		filepath.Join(pi, "scenario-critic.md"):  "---\nname: scenario-critic\ndescription: >\n  Adversarial reviewer.\ntools: read,glob,grep\n---\n\ncritic\n",
+		// Hand-written agents that share a ywai name and frontmatter shape.
+		filepath.Join(claude, "architect.md"):      "---\nname: architect\ndescription: My architect.\ntools: Read, Glob, Grep\n---\n\nmine\n",
+		filepath.Join(claude, "core", "memory.md"): "---\nname: core/memory\ndescription: >\n  Memory.\ntools: Read, Glob\nmodel: opencode-admin/x\n---\n\n# Memory\n",
+		filepath.Join(claude, "goal-backend.md"):   "---\nname: goal-backend\ndescription: Backend.\ntools: bash,trail_*,read\n---\n\n# Dev Agent\n",
+		filepath.Join(pi, "core", "architect.md"):  "---\nname: core/architect\ndescription: >\n  Arch.\ntools: read, glob\n---\n\n# Architect Agent\n",
+		filepath.Join(omp, "reviewer.md"):          withFrontmatter("# Reviewer Agent"),
+		filepath.Join(claude, "dev.md"):            "---\nname: dev\ndescription: Mine.\ntools: Read\n---\n\nmine\n",
+		// pi keeps packages and skills under ~/.pi/agent: never walked.
+		filepath.Join(home, ".pi", "agent", "node_modules", "pkg", "dev.md"): withFrontmatter(devBody),
+		filepath.Join(home, ".pi", "agent", "skills", "x", "dev.md"):         withFrontmatter(devBody),
 	}
 	for p, body := range gone {
 		mustWrite(t, p, body)
@@ -546,23 +534,23 @@ func TestCleanRemovesGeneratedAgentsInEveryHost(t *testing.T) {
 		mustWrite(t, p, body)
 	}
 
-	actions := Run(Options{Home: home, Repo: t.TempDir(), Apply: true})
+	Run(Options{Home: home, Apply: true})
 
 	for p := range gone {
 		if exists(p) {
-			t.Errorf("ywai-generated agent should have been removed: %s", p)
+			t.Errorf("ywai agent should have been removed: %s", p)
 		}
 	}
 	for p, body := range keep {
 		if !exists(p) {
-			t.Errorf("file that is not ywai's was removed: %s", p)
-			continue
-		}
-		if mustRead(t, p) != body {
+			t.Errorf("file that is not provably ywai's was removed: %s", p)
+		} else if mustRead(t, p) != body {
 			t.Errorf("file that is not ywai's was modified: %s", p)
 		}
 	}
-	_ = actions
+	if exists(filepath.Join(omp, ".ywai-groups.json")) {
+		t.Error("sidecar should be removed after it was used")
+	}
 }
 
 // TestCleanRemovesOrphanedWorkflowCommands pins the command half: the

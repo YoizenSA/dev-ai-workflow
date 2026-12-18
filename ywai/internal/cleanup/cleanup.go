@@ -88,6 +88,7 @@ type collector struct {
 	opts    Options
 	actions []string
 	seen    map[string]bool
+	owned   map[string]map[string]bool // agent dir -> names its .ywai-groups.json lists
 }
 
 func (c *collector) verb() string {
