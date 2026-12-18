@@ -271,27 +271,43 @@ func toStrings(v any) []string {
 	return out
 }
 
-// TestCleanDefaultAgentOnlyManagedValues pins Q7: default_agent is removed only
-// when it holds a value ywai itself could have written.
+// TestCleanDefaultAgentOnlyManagedValues pins Q7: default_agent is removed
+// only when it holds a value ywai itself could have written — or when it
+// names a ywai role agent that the sweep removed and that no longer exists as
+// a file. A default that points at nothing is ywai's breakage to undo; a
+// default that points at an agent the user still has is theirs to keep.
 func TestCleanDefaultAgentOnlyManagedValues(t *testing.T) {
 	cases := []struct {
 		value string
 		gone  bool
+		// agentFile, when set, is created under agents/ so the default points
+		// at an agent that still exists.
+		agentFile string
 	}{
-		{"orchestrator", true},
-		{"gentle-orchestrator", true},
-		{"qa-orchestrator", true},
-		{"build", true},
-		{"plan", true},
-		{"qa", true},
-		{"", true},
-		{"dev", false},
-		{"my-agent", false},
+		{"orchestrator", true, ""},
+		{"gentle-orchestrator", true, ""},
+		{"qa-orchestrator", true, ""},
+		{"build", true, ""},
+		{"plan", true, ""},
+		{"qa", true, ""},
+		{"", true, ""},
+		// dev was a ywai role agent (Q1 removed it): a dangling default goes,
+		// a default backed by a file the user still has stays.
+		{"dev", true, ""},
+		{"dev", false, "dev.md"},
+		{"my-agent", false, ""},
 	}
 	for _, tc := range cases {
-		t.Run("value_"+tc.value, func(t *testing.T) {
+		name := "value_" + tc.value
+		if tc.agentFile != "" {
+			name += "_with_file"
+		}
+		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
 			oc := filepath.Join(home, ".config", "opencode")
+			if tc.agentFile != "" {
+				mustWrite(t, filepath.Join(oc, "agents", tc.agentFile), "---\ndescription: mine\n---\n\nmine\n")
+			}
 			mustWrite(t, filepath.Join(oc, "opencode.json"),
 				`{"default_agent":"`+tc.value+`","model":"keep"}`)
 			Run(Options{Home: home, Repo: t.TempDir(), Apply: true})

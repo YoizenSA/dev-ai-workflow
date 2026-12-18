@@ -3,6 +3,7 @@ package cleanup
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -347,8 +348,25 @@ var cleanupManagedDefaultAgents = map[string]bool{
 	"qa-orchestrator":     true,
 }
 
+// isYwaiManagedDefault reports whether default_agent=name is ywai's to remove:
+// a value ywai used to write, or a retired ywai role agent that no longer has
+// a file under agents/. A retired name backed by a file the user still has is
+// left alone — that default points at a real agent.
+func (c *collector) isYwaiManagedDefault(ocDir, name string) bool {
+	if cleanupManagedDefaultAgents[name] {
+		return true
+	}
+	if _, retired := retiredAgentTemplates()[name]; !retired {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(ocDir, "agents", name+".md"))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // cleanDefaultAgent drops opencode.json's default_agent when it holds a value
-// ywai itself could have written, preserving any deliberate user choice.
+// ywai itself could have written, or when it names a ywai role agent that the
+// sweep just removed and that no longer exists as a file. In both cases the
+// default is ywai's to undo; any other value is a deliberate user choice.
 func (c *collector) cleanDefaultAgent(ocDir string) {
 	configPath := filepath.Join(ocDir, "opencode.json")
 	data, err := os.ReadFile(configPath)
@@ -364,7 +382,7 @@ func (c *collector) cleanDefaultAgent(ocDir string) {
 		return
 	}
 	name, isStr := raw.(string)
-	if !isStr || !cleanupManagedDefaultAgents[strings.TrimSpace(name)] {
+	if !isStr || !c.isYwaiManagedDefault(ocDir, strings.TrimSpace(name)) {
 		return
 	}
 	delete(root, "default_agent")

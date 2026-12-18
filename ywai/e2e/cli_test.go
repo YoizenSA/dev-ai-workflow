@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +16,7 @@ func TestVersion(t *testing.T) {
 
 func TestVersionWithErrorHandling(t *testing.T) {
 	// Test version command with a non-existent binary
-	_, err := runYwaiWithError("non-existent-binary", "--version")
+	_, err := runYwaiWithError(t, "non-existent-binary", "--version")
 	if err == nil {
 		t.Error("expected error for non-existent binary, got nil")
 	}
@@ -37,7 +36,7 @@ func TestHelp(t *testing.T) {
 
 func TestHelpEmptyBinary(t *testing.T) {
 	// Test help with empty binary name
-	_, err := runYwaiWithError("", "--help")
+	_, err := runYwaiWithError(t, "", "--help")
 	if err == nil {
 		t.Error("expected error for empty binary name, got nil")
 	}
@@ -68,7 +67,7 @@ func TestCrossPlatformPathHandling(t *testing.T) {
 
 	absBin, err := filepath.Abs(bin)
 	if err == nil {
-		out, err := runYwaiWithError(absBin, "--version")
+		out, err := runYwaiWithError(t, absBin, "--version")
 		if err != nil && !strings.Contains(out, "ywai version") {
 			t.Errorf("expected version output with absolute path, got: %s (error: %v)", out, err)
 		}
@@ -83,18 +82,62 @@ func TestMultipleFlagCombinations(t *testing.T) {
 	}
 }
 
+// clearTokenBankEnv makes the non-interactive guard deterministic: inherited
+// credentials would count as an explicit opt-in and let setup proceed.
+func clearTokenBankEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("YWAI_TOKENBANK_URL", "")
+	t.Setenv("YWAI_TOKENBANK_KEY", "")
+}
+
 func TestBinaryExitCodeHandling(t *testing.T) {
 	bin := buildBinary(t)
+	clearTokenBankEnv(t)
 
 	// Test invalid command
-	_, err := runYwaiWithError(bin, "invalid-command")
+	_, err := runYwaiWithError(t, bin, "invalid-command")
 	if err == nil {
 		t.Error("expected error for invalid command")
 	}
 
-	// Test missing required argument
-	_, err = runYwaiWithError(bin, "install")
-	_ = err
+	// A bare non-interactive setup must refuse instead of installing on
+	// whatever machine runs the tests.
+	out, err := runYwaiWithError(t, bin, "install")
+	if err == nil {
+		t.Fatalf("expected non-interactive `ywai install` to fail, got: %s", out)
+	}
+	if !strings.Contains(out, "stdin is not a terminal") {
+		t.Errorf("expected the non-interactive guard message, got: %s", out)
+	}
+	if strings.Contains(out, "=== ywai setup ===") {
+		t.Errorf("the guard must fire before the pipeline starts, got: %s", out)
+	}
+}
+
+// The guard is the only thing between a test harness and a real install: an
+// explicit opt-in (--dry-run) is what makes a non-interactive run proceed.
+func TestNonInteractiveSetupRequiresExplicitOptIn(t *testing.T) {
+	withFakeAgent(t)
+	bin := buildBinary(t)
+	clearTokenBankEnv(t)
+
+	for _, args := range [][]string{
+		{"setup"},
+		{"tokenbank", "setup"},
+	} {
+		out, err := runYwaiWithError(t, bin, args...)
+		if err == nil {
+			t.Errorf("ywai %s must fail non-interactively, got: %s", strings.Join(args, " "), out)
+		}
+		if !strings.Contains(out, "stdin is not a terminal") {
+			t.Errorf("ywai %s: expected guard message, got: %s", strings.Join(args, " "), out)
+		}
+	}
+
+	out := runYwai(t, bin, "setup", "--dry-run")
+	if !strings.Contains(out, "=== ywai setup ===") {
+		t.Errorf("--dry-run must be allowed non-interactively, got: %s", out)
+	}
 }
 
 // Groups were removed (Q1). The help output must not advertise them anymore,
@@ -107,7 +150,7 @@ func TestGroupsCommandRemoved(t *testing.T) {
 		t.Errorf("groups subcommand should be removed, got: %s", helpOut)
 	}
 
-	_, err := runYwaiWithError(bin, "groups")
+	_, err := runYwaiWithError(t, bin, "groups")
 	if err == nil {
 		t.Error("expected `ywai groups` to be an unknown command")
 	}
@@ -147,11 +190,4 @@ func TestInstallDryRunWithGroup(t *testing.T) {
 	if strings.Contains(out, "unknown flag") {
 		t.Errorf("--group flag should be recognised, got: %s", out)
 	}
-}
-
-// Helper function to run ywai command and capture both output and error
-func runYwaiWithError(bin string, args ...string) (string, error) {
-	cmd := exec.Command(bin, args...)
-	output, err := cmd.CombinedOutput()
-	return string(output), err
 }

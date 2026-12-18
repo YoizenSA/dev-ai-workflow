@@ -29,30 +29,42 @@ func TestAgentDetectionWithFakeBinary(t *testing.T) {
 	}
 }
 
+// With no binary on PATH, detection falls back to agent config dirs. Both
+// outcomes are pinned, each in a sandboxed HOME so the result never depends
+// on the machine running the tests.
 func TestAgentErrorHandling(t *testing.T) {
 	bin := buildBinary(t)
 
-	t.Setenv("PATH", "")
-
-	out, err := runYwaiAllowFail(t, bin, "install", "--dry-run")
-
-	// With the fallback to detect by config dir, agents may be detected
-	// even if their binary is not in PATH
-	if strings.Contains(out, "claude-code") {
-		// Agent detected by config dir - this is expected behavior now
-		if err != nil {
-			t.Errorf("expected no error when agent detected by config dir, got: %v", err)
+	t.Run("no agent anywhere", func(t *testing.T) {
+		t.Setenv("PATH", "")
+		out, err := runYwaiAllowFail(t, bin, "install", "--dry-run")
+		if err == nil {
+			t.Errorf("expected error with empty PATH and no config dir, got: %s", out)
 		}
-		return
-	}
+		if !strings.Contains(out, "no supported agents detected") {
+			t.Errorf("expected 'no supported agents detected', got: %s", out)
+		}
+	})
 
-	// No agent detected by config dir either - should fail
-	if err == nil {
-		t.Error("expected error with empty PATH and no config dir")
-	}
-	if !strings.Contains(out, "no supported agents detected") {
-		t.Errorf("expected 'no supported agents detected', got: %s", out)
-	}
+	t.Run("detected by config dir", func(t *testing.T) {
+		// omp is detected from ~/.omp/agent/models.yml even without a binary,
+		// and it is a host setup installs for.
+		home := sandboxHome(t)
+		if err := os.MkdirAll(filepath.Join(home, ".omp", "agent"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, ".omp", "agent", "models.yml"), []byte("providers: {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", "")
+		out, err := runYwaiAllowFail(t, bin, "install", "--dry-run")
+		if err != nil {
+			t.Fatalf("expected no error when an agent is detected by config dir, got: %v\noutput: %s", err, out)
+		}
+		if !strings.Contains(out, "Found: omp") {
+			t.Errorf("expected omp detected by config dir, got: %s", out)
+		}
+	})
 }
 
 func TestBinarySearch(t *testing.T) {

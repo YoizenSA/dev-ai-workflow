@@ -65,11 +65,19 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 	ponytailFlag, _ := cmd.Flags().GetBool("ponytail")
 	trailBuildFlag, _ := cmd.Flags().GetBool("trail-build")
 
+	interactive := isInteractiveTerminal()
+
+	// A non-interactive run must be an explicit request. Without this gate a
+	// bare `ywai install` from a script, CI step or test harness performs a
+	// real install on whatever machine it runs on.
+	if !interactive && !dryRun && agentFlagOf(cmd) == "" && !hasTokenBankInput(urlFlag, keyFlag) {
+		return fmt.Errorf("setup needs --dry-run, --agent, or TokenBank credentials (--url/--key or YWAI_TOKENBANK_URL/YWAI_TOKENBANK_KEY) when stdin is not a terminal")
+	}
+
 	agents := detectAgents(cmd)
 	if agents == nil {
 		os.Exit(1)
 	}
-	interactive := isInteractiveTerminal()
 
 	// Transition cleanup runs first so the migration in it (config.json →
 	// config.yaml) is done before the config below is read.
@@ -180,6 +188,14 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 func agentFlagOf(cmd *cobra.Command) string {
 	v, _ := cmd.Flags().GetString("agent")
 	return v
+}
+
+// hasTokenBankInput reports whether credentials arrived from a flag or the
+// environment — the explicit non-interactive opt-in for setup.
+func hasTokenBankInput(urlFlag, keyFlag string) bool {
+	return strings.TrimSpace(urlFlag) != "" || strings.TrimSpace(keyFlag) != "" ||
+		strings.TrimSpace(os.Getenv("YWAI_TOKENBANK_URL")) != "" ||
+		strings.TrimSpace(os.Getenv("YWAI_TOKENBANK_KEY")) != ""
 }
 
 // ---------------------------------------------------------------------------
