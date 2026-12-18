@@ -3,7 +3,6 @@ package plugins
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 	mcppkg "github.com/Yoizen/dev-ai-workflow/ywai/internal/mcp"
@@ -45,11 +44,7 @@ func ywaiClaudeMCPIDs() []string {
 
 // claudeSettingsPath is where older ywai wrote Claude Code MCP entries.
 func claudeSettingsPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".claude", "settings.json"), nil
+	return config.ClaudeSettingsPath(), nil
 }
 
 // YwaiMCPsInClaudeSettings reports the ywai-owned MCP ids still present in

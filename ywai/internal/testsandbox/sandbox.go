@@ -37,6 +37,7 @@ func Isolate(prefix string) (home string, cleanup func()) {
 	// Checked before HOME by EntryTargetPath, so it has to go or the rest is
 	// decoration.
 	_ = os.Unsetenv("OPENCODE_CONFIG_DIR")
+	_ = os.Unsetenv("CLAUDE_CONFIG_DIR") // Claude Code paths resolve through it first.
 
 	// Pre-create the dir so a cold-install path has somewhere to land.
 	_ = os.MkdirAll(filepath.Join(home, ".config", "opencode"), 0o755)

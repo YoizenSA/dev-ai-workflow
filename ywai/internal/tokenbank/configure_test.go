@@ -23,6 +23,7 @@ func isolateOpenCodeConfig(t *testing.T) string {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("OPENCODE_CONFIG_DIR", filepath.Join(t.TempDir(), "orca-isolate"))
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	return home
 }
 

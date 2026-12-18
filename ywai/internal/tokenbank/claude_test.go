@@ -209,3 +209,54 @@ func claudeBackupPathForTest(t *testing.T) string {
 	}
 	return p
 }
+
+func TestConfigureClaudeCodeHonorsClaudeConfigDirAndMode(t *testing.T) {
+	isolateOpenCodeConfig(t)
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	srv := claudeTestServer(t)
+	if err := ConfigureClaudeCode(srv.URL, "tb-test-key"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatalf("settings.json not written under CLAUDE_CONFIG_DIR: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("settings.json mode = %o, want 600 (it holds the API key)", info.Mode().Perm())
+	}
+}
+
+// A restored previous value must survive even when it equals the credentials
+// ywai has stored: only keys ywai created (backup nil) are cleaned.
+func TestRemoveClaudeCodeKeepsRestoredValuesMatchingCreds(t *testing.T) {
+	home := isolateOpenCodeConfig(t)
+	srv := claudeTestServer(t)
+	if err := os.MkdirAll(filepath.Join(home, ".ywai"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ywai", "config.yaml"),
+		[]byte("tokenbank_url: "+srv.URL+"\ntokenbank_api_key: tb-test-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude", "settings.json"),
+		[]byte(`{"env":{"ANTHROPIC_BASE_URL":"`+srv.URL+`","ANTHROPIC_AUTH_TOKEN":"tb-test-key"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ConfigureClaudeCode(srv.URL, "tb-test-key"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveClaudeCode(); err != nil {
+		t.Fatal(err)
+	}
+	env, _ := readClaudeSettings(t, home)["env"].(map[string]any)
+	if env["ANTHROPIC_BASE_URL"] != srv.URL || env["ANTHROPIC_AUTH_TOKEN"] != "tb-test-key" {
+		t.Errorf("restored values were cleaned: %v", env)
+	}
+	if _, ok := env["ANTHROPIC_DEFAULT_OPUS_MODEL"]; ok {
+		t.Errorf("created key survived: %v", env)
+	}
+}

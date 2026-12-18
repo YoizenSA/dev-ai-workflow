@@ -102,3 +102,26 @@ func writeFile(t *testing.T, path, body string) {
 		t.Fatal(err)
 	}
 }
+
+func TestClaudePathsHonorClaudeConfigDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if got, want := ClaudeSettingsPath(), filepath.Join(home, ".claude", "settings.json"); got != want {
+		t.Errorf("settings = %s, want %s", got, want)
+	}
+	if got, want := ClaudeJSONPath(), filepath.Join(home, ".claude.json"); got != want {
+		t.Errorf(".claude.json = %s, want %s", got, want)
+	}
+	custom := filepath.Join(home, "cc")
+	t.Setenv("CLAUDE_CONFIG_DIR", custom)
+	if got, want := ClaudeSettingsPath(), filepath.Join(custom, "settings.json"); got != want {
+		t.Errorf("settings = %s, want %s", got, want)
+	}
+	if got, want := ClaudeJSONPath(), filepath.Join(custom, ".claude.json"); got != want {
+		t.Errorf(".claude.json = %s, want %s", got, want)
+	}
+	if got, want := ClaudeAgentsDir(), filepath.Join(custom, "agents"); got != want {
+		t.Errorf("agents = %s, want %s", got, want)
+	}
+}

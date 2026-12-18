@@ -246,6 +246,21 @@ func TestEntryTargetPath_Claude(t *testing.T) {
 	}
 }
 
+// TestEntryTargetPath_ClaudeConfigDir: Claude Code reads its user-scope MCP
+// servers from $CLAUDE_CONFIG_DIR/.claude.json when the variable is set.
+func TestEntryTargetPath_ClaudeConfigDir(t *testing.T) {
+	setTestHomeDir(t, t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	got, err := EntryTargetPath("claude-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, ".claude.json"); got != want {
+		t.Errorf("EntryTargetPath(claude-code) = %q, want %q", got, want)
+	}
+}
+
 // TestEntryTargetPath_Pi pins the pi path: $HOME/.pi/agent/mcp.json.
 // Same fixed-path contract as claude: no XDG redirection.
 func TestEntryTargetPath_Pi(t *testing.T) {

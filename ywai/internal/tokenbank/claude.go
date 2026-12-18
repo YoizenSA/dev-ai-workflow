@@ -31,13 +31,9 @@ var claudeOwnedEnvKeys = []string{
 	claudeHaikuModelKey,
 }
 
-// ClaudeSettingsPath returns ~/.claude/settings.json.
+// ClaudeSettingsPath returns Claude Code's settings.json (honors CLAUDE_CONFIG_DIR).
 func ClaudeSettingsPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".claude", "settings.json"), nil
+	return config.ClaudeSettingsPath(), nil
 }
 
 // ClaudeBackupPath returns the sidecar that remembers the pre-ywai env values
@@ -249,6 +245,10 @@ func ConfigureClaudeCode(baseURL, apiKey string) error {
 	if err := config.WriteJSONC(settingsPath, root); err != nil {
 		return err
 	}
+	// settings.json now holds the API key.
+	if err := os.Chmod(settingsPath, 0o600); err != nil {
+		return err
+	}
 	fmt.Printf("  ✓ Claude Code configured for TokenBank: %s\n", settingsPath)
 	fmt.Printf("    %s → %s (opus/sonnet: %s, haiku: %s)\n", claudeBaseURLKey, origin, mainModel, fastModel)
 	return nil
@@ -306,9 +306,12 @@ func RemoveClaudeCode() error {
 				}
 			}
 		}
-		// Any owned key ywai wrote outside the backup is still ours to clean
-		// when its value matches the current config credentials.
-		removeMatchingCredentials(env, &changed)
+		// A key ywai created (backup nil) that still carries the stored
+		// credentials is ours to clean; restored values are the user's.
+		removeMatchingCredentials(env, &changed, func(k string) bool {
+			prev, recorded := backup.Previous[k]
+			return !recorded || prev == nil
+		})
 		if !backup.EnvExisted && len(env) == 0 {
 			delete(root, "env")
 			changed = true
@@ -316,7 +319,7 @@ func RemoveClaudeCode() error {
 			root["env"] = env
 		}
 	} else {
-		removeMatchingCredentials(env, &changed)
+		removeMatchingCredentials(env, &changed, func(string) bool { return true })
 		if len(env) == 0 && changed {
 			delete(root, "env")
 		} else if changed {
@@ -336,7 +339,7 @@ func RemoveClaudeCode() error {
 	return nil
 }
 
-func removeMatchingCredentials(env map[string]any, changed *bool) {
+func removeMatchingCredentials(env map[string]any, changed *bool, ours func(key string) bool) {
 	cfg, err := config.LoadConfig()
 	if err != nil || cfg == nil {
 		return
@@ -347,7 +350,7 @@ func removeMatchingCredentials(env map[string]any, changed *bool) {
 	}
 	if env[claudeBaseURLKey] == origin && env[claudeAuthTokenKey] == cfg.TokenBankAPIKey {
 		for _, k := range claudeOwnedEnvKeys {
-			if _, ok := env[k]; ok {
+			if _, ok := env[k]; ok && ours(k) {
 				delete(env, k)
 				*changed = true
 			}

@@ -123,15 +123,36 @@ func ClaudeSkillsDir() string {
 	return filepath.Join(home, ".claude", "skills")
 }
 
-// ClaudeConfigDir returns the Claude Code config directory (~/.claude), where
-// Claude Code loads agents (~/.claude/agents) and slash commands
-// (~/.claude/commands), one flat .md per item.
+// ClaudeConfigDir returns the Claude Code config directory: $CLAUDE_CONFIG_DIR
+// when set, else ~/.claude. Claude Code loads agents, slash commands and
+// settings.json from it.
 func ClaudeConfigDir() string {
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return dir
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "."
 	}
 	return filepath.Join(home, ".claude")
+}
+
+// ClaudeSettingsPath is Claude Code's user settings.json.
+func ClaudeSettingsPath() string {
+	return filepath.Join(ClaudeConfigDir(), "settings.json")
+}
+
+// ClaudeJSONPath is Claude Code's state file holding user-scope mcpServers:
+// $CLAUDE_CONFIG_DIR/.claude.json when the variable is set, else ~/.claude.json.
+func ClaudeJSONPath() string {
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return filepath.Join(dir, ".claude.json")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ".claude.json"
+	}
+	return filepath.Join(home, ".claude.json")
 }
 
 // ClaudeAgentsDir is where Claude Code loads sub-agents from.

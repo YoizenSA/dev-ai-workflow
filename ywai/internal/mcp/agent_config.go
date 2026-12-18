@@ -43,7 +43,7 @@ func EntryTargetPath(target string) (string, error) {
 		// (per project); the user-level file is the ywai-managed one.
 		return filepath.Join(home, ".omp", "agent", "mcp.json"), nil
 	case "claude-code":
-		return filepath.Join(home, ".claude.json"), nil
+		return config.ClaudeJSONPath(), nil
 	default:
 		return "", fmt.Errorf("unknown mcp target %q", target)
 	}
