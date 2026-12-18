@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"slices"
@@ -343,6 +344,71 @@ var skillsCmd = &cobra.Command{
 		fmt.Printf("\nTotal: %d\n", len(list))
 	},
 }
+
+var skillsSyncCmd = &cobra.Command{
+	Use:   "sync [name...]",
+	Short: "Compare third-party skills with their upstream (dry-run unless --apply)",
+	Long: `For each skill whose .ywai-extra marker records source/source_path/source_ref,
+fetch the upstream repo and compare. A skill identical to upstream at source_ref
+is updated to upstream HEAD with --apply; one with local edits is never
+overwritten, its diffs are printed for review. --apply writes into the repo
+checkout's ywai/skills and must run inside the dev-ai-workflow repo.`,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		apply, _ := cmd.Flags().GetBool("apply")
+		dir := skills.UpstreamSourceDir()
+		if apply {
+			repoDir, err := repoSkillsDir()
+			if err != nil {
+				return err
+			}
+			dir = repoDir
+		}
+		res := skills.SyncUpstream(dir, args, apply)
+		counts := map[string]int{}
+		for _, r := range res {
+			counts[r.Status]++
+			line := fmt.Sprintf("%-32s %s", r.Name, r.Status)
+			switch r.Status {
+			case skills.UpstreamUpdate:
+				if apply {
+					line += " -> updated to " + r.NewRef
+				}
+			case skills.UpstreamLocalEdits:
+				line += " (needs review)"
+			case skills.UpstreamError:
+				line += ": " + r.Error
+			}
+			fmt.Println(line)
+			if r.Status == skills.UpstreamLocalEdits || (r.Status == skills.UpstreamUpdate && !apply) {
+				fmt.Println(r.Diff)
+			}
+		}
+		fmt.Printf("\n%d up to date, %d update available, %d local edits, %d errors\n",
+			counts[skills.UpstreamCurrent], counts[skills.UpstreamUpdate], counts[skills.UpstreamLocalEdits], counts[skills.UpstreamError])
+		return nil
+	},
+}
+
+// repoSkillsDir finds ywai/skills in the dev-ai-workflow checkout containing cwd.
+func repoSkillsDir() (string, error) {
+	dir, _ := os.Getwd()
+	for {
+		if config.IsOurRepoByPath(dir) {
+			for _, c := range []string{filepath.Join(dir, "ywai", "skills"), filepath.Join(dir, "skills")} {
+				if config.IsDirPopulated(c) {
+					return c, nil
+				}
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("--apply must run inside the dev-ai-workflow repo checkout (no ywai/skills found above %s)", mustGetwd())
+		}
+		dir = parent
+	}
+}
+
+func mustGetwd() string { wd, _ := os.Getwd(); return wd }
 
 // skillsList returns the ywai extra skills available to copy, sorted.
 func skillsList() ([]string, error) {
@@ -1021,6 +1087,9 @@ func init() {
 	updateCmd.Flags().Bool("dry-run", false, "print what would happen without changing anything")
 	updateCmd.Flags().Bool("ponytail", true, "re-install ponytail (--ponytail=false to skip)")
 	updateCmd.Flags().Bool("trail-build", false, "re-install the trail-build plugin")
+
+	skillsCmd.AddCommand(skillsSyncCmd)
+	skillsSyncCmd.Flags().Bool("apply", false, "update clean skills to upstream HEAD (repo checkout only)")
 
 	doctorCmd.Flags().Bool("fix", false, "apply the transition cleanup and re-apply managed state")
 

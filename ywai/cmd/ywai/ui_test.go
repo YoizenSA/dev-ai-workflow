@@ -182,3 +182,22 @@ func TestUISkillStandardizeDryRunThenApply(t *testing.T) {
 		t.Error("kept copy removed")
 	}
 }
+
+func TestUISkillUpstreamCheckIsDryRunBehindGuard(t *testing.T) {
+	isolateUIHome(t)
+	dir := t.TempDir()
+	old := upstreamSkillsDir
+	upstreamSkillsDir = func() string { return dir }
+	t.Cleanup(func() { upstreamSkillsDir = old })
+	rec := uiDo(t, "POST", "/api/skills/upstream", `{}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"results":[]`) {
+		t.Fatalf("check = %d %s", rec.Code, rec.Body)
+	}
+	req := httptest.NewRequest("POST", "/api/skills/upstream", strings.NewReader(`{}`))
+	req.Host = "localhost:5768"
+	rec = httptest.NewRecorder()
+	uiHandler(5768).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("no content type = %d", rec.Code)
+	}
+}

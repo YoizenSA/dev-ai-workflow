@@ -1,2 +1,5 @@
 managed-by: ywai
 tags: testing, e2e, frontend
+source: https://github.com/bobmatnyc/claude-mpm-skills
+source_path: toolchains/javascript/testing/playwright
+source_ref: 5ba636635fc23453b9f7df5db46c2a3f917f3c40

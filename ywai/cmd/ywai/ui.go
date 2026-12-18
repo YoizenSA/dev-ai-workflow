@@ -47,6 +47,7 @@ func uiHandler(port int) http.Handler {
 	mux.HandleFunc("GET /api/skills/surface", handleUISkillSurface)
 	mux.HandleFunc("POST /api/skills/surface/remove", handleUISkillSurfaceRemove)
 	mux.HandleFunc("POST /api/skills/surface/standardize", handleUISkillSurfaceStandardize)
+	mux.HandleFunc("POST /api/skills/upstream", handleUISkillUpstream)
 	mux.HandleFunc("GET /api/models", handleUIModels)
 	mux.HandleFunc("PUT /api/default-model", handleUIDefaultModel)
 
@@ -146,6 +147,8 @@ button{margin-top:8px;background:var(--rose);color:#1a0f1f;border:0;border-radiu
 <div class="chips" id="skills">Loading…</div>
 <button type="button" id="standardize" style="margin-top:10px">Standardize skills</button>
 <span id="stdmsg" class="status" style="margin:10px 0 0;display:block"></span>
+<button type="button" id="upstream" style="margin-top:10px">Check upstream skills</button>
+<div id="upstreamres"></div>
 <div id="dups"></div>
 </section>
 </main>
@@ -210,6 +213,20 @@ $('standardize').addEventListener('click', async () => {
   const res = await stdPost(false);
   if (res.error) say($('stdmsg'), res.error, false); else say($('stdmsg'), 'Standardized ' + acts.length + ' skill(s)', true);
   loadSkills();
+});
+$('upstream').addEventListener('click', async () => {
+  const el = $('upstreamres'); el.textContent = 'Checking upstream repos…';
+  const d = await fetch('/api/skills/upstream', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.json());
+  el.textContent = '';
+  if (d.error) { el.textContent = d.error; return; }
+  const label = {'up-to-date':'up to date', 'update-available':'update available', 'local-edits':'local edits', 'error':'error'};
+  for (const s of d.results || []) {
+    const row = document.createElement('div'); row.className = 'dup-row';
+    const b = document.createElement('b'); b.textContent = s.name + ' · ' + (label[s.status] || s.status);
+    const c = document.createElement('code'); c.textContent = s.error || s.source;
+    row.append(b, c); el.append(row);
+  }
+  if (!(d.results || []).length) el.textContent = 'No skills with an upstream source';
 });
 async function loadModels() {
   const d = await jget('/api/models');
@@ -496,6 +513,19 @@ func handleUISkillSurfaceStandardize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"applied": true, "actions": plan})
+}
+
+// upstreamSkillsDir is swapped in tests so they never hit the network.
+var upstreamSkillsDir = skills.UpstreamSourceDir
+
+// handleUISkillUpstream reports the `ywai skills sync` dry-run per skill.
+// POST only so the Content-Type guard applies (it clones upstream repos).
+func handleUISkillUpstream(w http.ResponseWriter, r *http.Request) {
+	res := skills.SyncUpstream(upstreamSkillsDir(), nil, false)
+	if res == nil {
+		res = []skills.UpstreamResult{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": res})
 }
 
 // handleUIModels lists the TokenBank models for the default-model select.

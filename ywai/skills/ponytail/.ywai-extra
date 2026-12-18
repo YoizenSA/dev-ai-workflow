@@ -1,2 +1,5 @@
 managed-by: ywai
 tags: minimal, yagni, quality
+source: https://github.com/DietrichGebert/ponytail
+source_path: skills/ponytail
+source_ref: dedc97ca7c8a1e7463ac5b36f7fe4b28c3c435a2
