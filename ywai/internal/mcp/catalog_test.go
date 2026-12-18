@@ -73,7 +73,7 @@ var _ = CatalogEntry{}
 // TestCatalog_Len pins the size of the catalog. If a future addition
 // sneaks in without updating this test, it fails.
 func TestCatalog_Len(t *testing.T) {
-	const want = 13
+	const want = 14
 	got := len(Catalog())
 	if got != want {
 		t.Errorf("len(Catalog()) = %d, want %d", got, want)
@@ -89,6 +89,7 @@ func TestCatalog_ContainsAllExpectedIDs(t *testing.T) {
 		"meta-devtools",
 		"chrome-devtools",
 		"grafana",
+		"jam",
 		"playwright",
 		"github",
 		"postgres",
@@ -123,7 +124,7 @@ func TestCatalog_ContainsAllExpectedIDs(t *testing.T) {
 func TestCatalog_ExcludesRemovedIDs(t *testing.T) {
 	removed := []string{
 		"sharptools", "kubernetes",
-		"git", "docker", "puppeteer", "filesystem", "jam",
+		"git", "docker", "puppeteer", "filesystem",
 	}
 	for _, id := range removed {
 		_, ok := CatalogByID(id)

@@ -115,6 +115,16 @@ var catalog = []CatalogEntry{
 		Docs:  "https://github.com/grafana/mcp-grafana",
 	},
 	{
+		// Opt-in (Q5). It left the catalog on 2026-09-12 as a niche SaaS
+		// integration; it is back because setup offers it explicitly.
+		ID: "jam", Name: "Jam",
+		Description: "Capture browser bugs, console errors, and network requests",
+		Category:    "testing", Icon: "🐛",
+		Type: "remote", URL: "https://mcp.jam.dev/mcp",
+		Tools: []string{"get_bug", "list_bugs", "create_bug", "search_bugs"},
+		Docs:  "https://jam.dev",
+	},
+	{
 		ID: "playwright", Name: "Playwright",
 		Description: "Cross-browser end-to-end testing via Playwright",
 		Category:    "testing", Icon: "🎭", Popular: true,
