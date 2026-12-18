@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Yoizen/dev-ai-workflow/ywai/internal/agent"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 )
 
@@ -199,5 +200,75 @@ func TestUISkillUpstreamCheckIsDryRunBehindGuard(t *testing.T) {
 	uiHandler(5768).ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("no content type = %d", rec.Code)
+	}
+}
+
+func fakeUIAgents(t *testing.T) {
+	t.Helper()
+	old := detectAgentsForUI
+	detectAgentsForUI = func() []agent.Agent { return []agent.Agent{{Name: "opencode"}} }
+	t.Cleanup(func() { detectAgentsForUI = old })
+}
+
+// Enabling an MCP that needs a URL or credentials must collect them; secrets
+// are stored in the agent config but only reported back as "set".
+func TestUIMCPsCollectURLAndEnv(t *testing.T) {
+	isolateUIHome(t)
+	fakeUIAgents(t)
+	rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana"]}`)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "URL") {
+		t.Fatalf("grafana without url = %d %s", rec.Code, rec.Body)
+	}
+	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["postgres"]}`)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "DATABASE_URL") {
+		t.Fatalf("postgres without env = %d %s", rec.Code, rec.Body)
+	}
+	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana","postgres"],"config":{"grafana":{"url":"https://g.example/mcp"},"postgres":{"env":{"DATABASE_URL":"s3cret-dsn"}}}}`)
+	if rec.Code != 200 {
+		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+	}
+	// Empty secret = keep the stored one.
+	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana","postgres"],"config":{"postgres":{"env":{"DATABASE_URL":""}}}}`)
+	if rec.Code != 200 {
+		t.Fatalf("keep secret = %d %s", rec.Code, rec.Body)
+	}
+	rec = uiDo(t, "GET", "/api/mcps", "")
+	body := rec.Body.String()
+	if strings.Contains(body, "s3cret-dsn") {
+		t.Fatal("GET leaked a secret value")
+	}
+	var rows []struct {
+		ID          string `json:"id"`
+		URLRequired bool   `json:"url_required"`
+		URL         string `json:"url"`
+		Env         []struct {
+			Name   string `json:"name"`
+			Secret bool   `json:"secret"`
+			Set    bool   `json:"set"`
+		} `json:"env"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		switch r.ID {
+		case "grafana":
+			if !r.URLRequired || r.URL != "https://g.example/mcp" {
+				t.Errorf("grafana row = %+v", r)
+			}
+		case "postgres":
+			if len(r.Env) != 1 || !r.Env[0].Secret || !r.Env[0].Set {
+				t.Errorf("postgres row = %+v", r)
+			}
+		}
+	}
+}
+
+func TestUIBrowseStatus(t *testing.T) {
+	isolateUIHome(t)
+	t.Setenv("PATH", t.TempDir())
+	rec := uiDo(t, "GET", "/api/browse", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"installed":false`) {
+		t.Fatalf("browse = %d %s", rec.Code, rec.Body)
 	}
 }
