@@ -98,3 +98,38 @@ func TestWriteJSONC_RoundTrip(t *testing.T) {
 		t.Errorf("mode = %v", ask["mode"])
 	}
 }
+
+// WriteJSONC rewrites files such as ~/.claude.json that another process may
+// be writing too: it renames a temp file into place, keeps the file mode and
+// leaves an unchanged file alone.
+func TestWriteJSONC_AtomicPreservesModeSkipsUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".claude.json")
+	if err := os.WriteFile(path, []byte("{\n  \"a\": 1\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := os.Stat(path)
+
+	if err := WriteJSONC(path, map[string]any{"a": 1}); err != nil {
+		t.Fatal(err)
+	}
+	same, _ := os.Stat(path)
+	if !os.SameFile(old, same) {
+		t.Error("unchanged content was rewritten")
+	}
+
+	if err := WriteJSONC(path, map[string]any{"a": 2}); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Stat(path)
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %o, want preserved 600", info.Mode().Perm())
+	}
+	if os.SameFile(old, info) {
+		t.Error("write was not atomic (no rename into place)")
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Errorf("temp file left behind: %v", entries)
+	}
+}
