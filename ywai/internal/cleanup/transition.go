@@ -384,7 +384,26 @@ func (c *collector) cleanDefaultAgent(ocDir string) {
 
 // --- AGENTS.md ---------------------------------------------------------------
 
-var ywaiMarkerBlockRe = regexp.MustCompile(`(?s)\n*<!-- BEGIN ywai:[A-Za-z0-9_-]+ -->.*?<!-- END ywai:[A-Za-z0-9_-]+ -->\n*`)
+// ywaiMarkerBlockRe matches every ywai marker block, capturing the id. The
+// strip helper skips trail-learnings: that section is still written by the
+// current installer on every setup/update, so stripping it here would only
+// make install re-add it. Uninstall removes it explicitly.
+//
+// RE2 has no backreferences, so the END marker matches any id; in practice a
+// file only carries paired blocks, and the captured id drives the skip.
+var ywaiMarkerBlockRe = regexp.MustCompile(`(?s)\n*<!-- BEGIN ywai:([A-Za-z0-9_-]+) -->.*?<!-- END ywai:[A-Za-z0-9_-]+ -->\n*`)
+
+// stripYwaiMarkerBlocks removes ywai marker blocks from content. The
+// trail-learnings block is kept: the installer still owns it.
+func stripYwaiMarkerBlocks(content string) string {
+	return ywaiMarkerBlockRe.ReplaceAllStringFunc(content, func(m string) string {
+		id := ywaiMarkerBlockRe.FindStringSubmatch(m)[1]
+		if id == "trail-learnings" {
+			return m
+		}
+		return "\n"
+	})
+}
 
 func (c *collector) cleanAgentsMd(home string) {
 	template := ""
@@ -398,7 +417,7 @@ func (c *collector) cleanAgentsMd(home string) {
 		if template != "" && strings.TrimSpace(content) == template {
 			c.removePath(path, "curated ywai AGENTS.md template")
 		} else {
-			cleaned := ywaiMarkerBlockRe.ReplaceAllString(content, "\n")
+			cleaned := stripYwaiMarkerBlocks(content)
 			if cleaned != content {
 				trimmed := strings.TrimSpace(cleaned)
 				if trimmed == "" || (template != "" && trimmed == template) {
@@ -421,7 +440,7 @@ func (c *collector) cleanAgentsMd(home string) {
 	claudePath := filepath.Join(home, ".claude", "CLAUDE.md")
 	if data, err := os.ReadFile(claudePath); err == nil {
 		content := string(data)
-		cleaned := ywaiMarkerBlockRe.ReplaceAllString(content, "\n")
+		cleaned := stripYwaiMarkerBlocks(content)
 		if cleaned != content {
 			if c.opts.Apply {
 				if err := os.WriteFile(claudePath, []byte(strings.TrimRight(cleaned, "\n")+"\n"), 0o644); err != nil {

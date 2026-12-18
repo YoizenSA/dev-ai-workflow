@@ -333,6 +333,7 @@ func TestCleanAgentsMdTemplateAndMarkers(t *testing.T) {
 		path := filepath.Join(home, ".config", "opencode", "AGENTS.md")
 		content := template + "\n\n" +
 			"<!-- BEGIN ywai:trail-learnings -->\nrule\n<!-- END ywai:trail-learnings -->\n\n" +
+			"<!-- BEGIN ywai:sdd -->old<!-- END ywai:sdd -->\n\n" +
 			"<!-- gentle-ai:persona -->\nmy persona\n<!-- /gentle-ai:persona -->\n"
 		mustWrite(t, path, content)
 		Run(Options{Home: home, Repo: t.TempDir(), Apply: true})
@@ -340,8 +341,13 @@ func TestCleanAgentsMdTemplateAndMarkers(t *testing.T) {
 			t.Fatal("AGENTS.md must not be removed when it holds non-ywai content")
 		}
 		got := mustRead(t, path)
-		if strings.Contains(got, "BEGIN ywai:") || strings.Contains(got, "trail-learnings") {
-			t.Errorf("ywai marker block survived:\n%s", got)
+		if strings.Contains(got, "BEGIN ywai:sdd") {
+			t.Errorf("other ywai marker block survived:\n%s", got)
+		}
+		// The installer still writes the trail-learnings section on every
+		// setup/update, so the sweep must not fight it.
+		if !strings.Contains(got, "BEGIN ywai:trail-learnings") {
+			t.Errorf("trail-learnings block should be kept for the installer:\n%s", got)
 		}
 		if !strings.Contains(got, "my persona") {
 			t.Errorf("non-ywai content was lost:\n%s", got)
@@ -364,7 +370,7 @@ func TestCleanAgentsMdTemplateAndMarkers(t *testing.T) {
 	t.Run("claude markdown marker stripped", func(t *testing.T) {
 		home := t.TempDir()
 		path := filepath.Join(home, ".claude", "CLAUDE.md")
-		mustWrite(t, path, "# Mine\n\n<!-- BEGIN ywai:trail-learnings -->\nrule\n<!-- END ywai:trail-learnings -->\n\ntail\n")
+		mustWrite(t, path, "# Mine\n\n<!-- BEGIN ywai:sdd-old -->\nrule\n<!-- END ywai:sdd-old -->\n\ntail\n")
 		Run(Options{Home: home, Repo: t.TempDir(), Apply: true})
 		got := mustRead(t, path)
 		if strings.Contains(got, "BEGIN ywai:") || !strings.Contains(got, "# Mine") || !strings.Contains(got, "tail") {
