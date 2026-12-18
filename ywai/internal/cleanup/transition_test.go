@@ -657,3 +657,33 @@ func TestCleanRemovesWristHook(t *testing.T) {
 		t.Errorf("unexpected settings.json:\n%s", got)
 	}
 }
+
+// Host links to a retired ywai copy (Claude reads ~/.agents/skills through
+// them) go with the copy; a link to a user's own skill stays.
+func TestCleanRetiredSkillsRemovesHostLinks(t *testing.T) {
+	home := t.TempDir()
+	agents := filepath.Join(home, ".agents", "skills")
+	mustWrite(t, filepath.Join(agents, "council", "SKILL.md"), "x")
+	mustWrite(t, filepath.Join(agents, "council", ".ywai-extra"), "managed-by: ywai")
+	mustWrite(t, filepath.Join(home, "mine", "teach", "SKILL.md"), "x")
+	claude := filepath.Join(home, ".claude", "skills")
+	if err := os.MkdirAll(claude, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{
+		"council": filepath.Join(agents, "council"),
+		"teach":   filepath.Join(home, "mine", "teach"),
+		"diks":    filepath.Join(agents, "gone"),
+	} {
+		if err := os.Symlink(target, filepath.Join(claude, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	Run(Options{Home: home, Apply: true})
+	for name, want := range map[string]bool{"council": false, "teach": true, "diks": false} {
+		_, err := os.Lstat(filepath.Join(claude, name))
+		if got := err == nil; got != want {
+			t.Errorf("link %s present = %v, want %v", name, got, want)
+		}
+	}
+}

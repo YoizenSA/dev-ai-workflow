@@ -482,7 +482,21 @@ func (c *collector) cleanRetiredSkills(home string) {
 		for _, name := range retiredSkills {
 			dir := filepath.Join(root, name)
 			info, err := os.Lstat(dir)
-			if err != nil || !info.IsDir() {
+			if err != nil {
+				continue
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				// A host link (how Claude reads ~/.agents/skills) goes when it
+				// points at ywai's copy or at nothing; a link to a user's own
+				// skill stays.
+				_, statErr := os.Stat(dir)
+				_, markErr := os.Stat(filepath.Join(dir, ".ywai-extra"))
+				if statErr != nil || markErr == nil {
+					c.removePath(dir, "link to retired ywai skill")
+				}
+				continue
+			}
+			if !info.IsDir() {
 				continue
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".ywai-extra")); err != nil {
