@@ -745,37 +745,85 @@ var serveCmd = &cobra.Command{
 }
 
 // ---------------------------------------------------------------------------
-// tokenbank (hidden, one release)
+// tokenbank
 // ---------------------------------------------------------------------------
 
 var tokenbankCmd = &cobra.Command{
-	Use:    "tokenbank",
-	Short:  "TokenBank helpers (see `ywai setup`)",
-	Hidden: true,
+	Use:   "tokenbank",
+	Short: "Configure agents to use TokenBank proxy",
 }
 
 var tokenbankSetupCmd = &cobra.Command{
-	Use:        "setup",
-	Short:      "Alias of `ywai setup`",
-	Deprecated: "use `ywai setup`",
+	Use:   "setup",
+	Short: "Save TokenBank URL and API key to ywai config",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runSetup(cmd, applyInstall)
+		url := mustString(cmd, "url")
+		key := mustString(cmd, "key")
+		if url == "" {
+			return fmt.Errorf("--url is required")
+		}
+		if key == "" {
+			return fmt.Errorf("--key is required")
+		}
+		cfg, err := config.LoadConfig()
+		if err != nil {
+			return err
+		}
+		cfg.TokenBankURL = url
+		cfg.TokenBankAPIKey = key
+		if err := config.SaveConfig(cfg); err != nil {
+			return err
+		}
+		fmt.Println("TokenBank configuration saved.")
+		fmt.Printf("  URL: %s\n", url)
+		fmt.Printf("  Key: %s\n", maskKey(key))
+		fmt.Println("\nVerifying connection...")
+		models, err := tokenbank.FetchModels(url, key)
+		if err != nil {
+			fmt.Printf("  ⚠ Warning: could not connect to TokenBank: %v\n", err)
+			fmt.Println("  Config saved anyway. Run 'ywai tokenbank configure' when the server is available.")
+			return nil
+		}
+		fmt.Printf("  ✓ Connected! %d models available (default: %s)\n", len(models.Models), models.DefaultModel)
+		return nil
 	},
 }
 
 var tokenbankConfigureCmd = &cobra.Command{
-	Use:        "configure",
-	Short:      "Re-configure agents with the stored TokenBank credentials",
-	Deprecated: "credentials are re-applied by `ywai setup` / `ywai update`",
+	Use:   "configure",
+	Short: "Configure agents to use TokenBank proxy",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := config.LoadConfig()
 		if err != nil {
 			return err
 		}
 		if cfg.TokenBankURL == "" || cfg.TokenBankAPIKey == "" {
-			return fmt.Errorf("TokenBank not configured. Run `ywai setup` first")
+			return fmt.Errorf("TokenBank not configured. Run 'ywai tokenbank setup --url <url> --key <key>' first")
 		}
-		return configureTokenBankProviders(cfg)
+		fmt.Println("=== TokenBank Configure ===")
+		fmt.Printf("  Server: %s\n\n", cfg.TokenBankURL)
+		switch agentFlag := mustString(cmd, "agent"); agentFlag {
+		case "":
+			if err := configureTokenBankProviders(cfg); err != nil {
+				return fmt.Errorf("some agents failed:\n%w", err)
+			}
+		case "opencode":
+			if err := tokenbank.ConfigureOpenCode(cfg.TokenBankURL, cfg.TokenBankAPIKey); err != nil {
+				return fmt.Errorf("error configuring opencode: %w", err)
+			}
+		case "pi":
+			if err := tokenbank.ConfigurePi(cfg.TokenBankURL, cfg.TokenBankAPIKey); err != nil {
+				return fmt.Errorf("error configuring pi: %w", err)
+			}
+		case "omp", "oh-my-pi":
+			if err := tokenbank.ConfigureOmp(cfg.TokenBankURL, cfg.TokenBankAPIKey); err != nil {
+				return fmt.Errorf("error configuring omp: %w", err)
+			}
+		default:
+			return fmt.Errorf("unknown agent %q. Use: opencode, pi, omp", agentFlag)
+		}
+		fmt.Println("\nDone! Restart your agents to pick up the new configuration.")
+		return nil
 	},
 }
 
@@ -991,16 +1039,17 @@ func init() {
 	_ = serveCmd.Flags().MarkHidden("no-update")
 
 	tokenbankCmd.AddCommand(tokenbankSetupCmd, tokenbankConfigureCmd)
-	tokenbankSetupCmd.Flags().StringP("agent", "a", "", "set up a specific agent only")
-	tokenbankSetupCmd.Flags().Bool("dry-run", false, "print what would happen without changing anything")
-	tokenbankSetupCmd.Flags().String("url", "", "TokenBank URL (default: "+DefaultTokenBankURL+")")
-	tokenbankSetupCmd.Flags().String("key", "", "TokenBank API key (prefer the prompt or YWAI_TOKENBANK_KEY)")
-	tokenbankSetupCmd.Flags().Bool("ponytail", true, "install ponytail (--ponytail=false to skip)")
-	tokenbankSetupCmd.Flags().Bool("trail-build", false, "install the trail-build opencode plugin")
-	tokenbankConfigureCmd.Flags().StringP("agent", "a", "", "configure one agent: opencode, pi, omp")
+	tokenbankSetupCmd.Flags().String("url", "", "TokenBank instance URL (e.g. https://tokenbank.example.com)")
+	tokenbankSetupCmd.Flags().String("key", "", "TokenBank proxy API key")
+	tokenbankConfigureCmd.Flags().String("agent", "", "Agent to configure: opencode, pi, omp (default: all)")
 
 	rootCmd.AddCommand(
 		setupCmd, installCmd, updateCmd, agentsCmd, skillsCmd, doctorCmd,
 		mcpCmd, uiCmd, serveCmd, tokenbankCmd,
 	)
+}
+
+func mustString(cmd *cobra.Command, name string) string {
+	v, _ := cmd.Flags().GetString(name)
+	return strings.TrimSpace(v)
 }
