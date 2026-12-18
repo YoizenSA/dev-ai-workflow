@@ -129,12 +129,11 @@ func removeYwaiAgents(dryRun bool) int {
 	// The transition sweep already knows which files are ywai's: run it in
 	// apply mode so retired role agents + workflow exports + retired plugins
 	// + AGENTS.md markers + default_agent are gone in one pass.
+	// HOME artifacts only: uninstall never walks the current directory.
 	actions := cleanup.Run(cleanup.Options{
 		Home:  homeDirForCleanup(),
-		Repo:  repoDirForCleanup(),
 		Apply: !dryRun,
 	})
-	_ = actions
 	agents := 0
 	for _, a := range actions {
 		if strings.Contains(a, "retired ywai agent") || strings.Contains(a, "workflow") {

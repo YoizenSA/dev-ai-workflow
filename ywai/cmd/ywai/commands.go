@@ -422,9 +422,15 @@ configuration.`,
 		}
 
 		fmt.Println("\n── transition cleanup ──")
+		// The cwd walk (.atl / .codegraph) is part of an explicit --fix only;
+		// both passes use the same scope so --fix applies what was listed.
+		repo := ""
+		if fix {
+			repo = repoDirForCleanup()
+		}
 		actions := cleanup.Run(cleanup.Options{
 			Home:  homeDirForCleanup(),
-			Repo:  repoDirForCleanup(),
+			Repo:  repo,
 			Apply: false,
 		})
 		if len(actions) == 0 {
@@ -439,12 +445,12 @@ configuration.`,
 			if len(actions) > 0 {
 				applyd := cleanup.Run(cleanup.Options{
 					Home:  homeDirForCleanup(),
-					Repo:  repoDirForCleanup(),
+					Repo:  repo,
 					Apply: true,
 				})
 				fmt.Printf("  ✓ %d cleanup action(s) applied\n", len(applyd))
 			}
-			reapplyTokenBank(false)
+			// applyManaged re-applies TokenBank itself.
 			result := applyManaged(applyOpts{
 				Mode:            applyUpdate,
 				Opts:            gentlai.InstallOptions{DryRun: false},

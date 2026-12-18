@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -16,5 +18,19 @@ func TestUninstallMCPIDsOnlyYwaiOwned(t *testing.T) {
 	want := []string{"context7", "engram", "postgres", "trail"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// Uninstall never walks the current directory: a repo's .atl stays.
+func TestUninstallLeavesCwdAlone(t *testing.T) {
+	dir := t.TempDir()
+	atl := filepath.Join(dir, "sub", ".atl")
+	if err := os.MkdirAll(atl, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	removeYwaiAgents(false)
+	if _, err := os.Stat(atl); err != nil {
+		t.Errorf("uninstall removed %s from the cwd", atl)
 	}
 }
