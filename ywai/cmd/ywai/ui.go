@@ -26,11 +26,17 @@ import (
 // browser. Q2 scope: TokenBank key, MCP selection, skills — nothing else.
 func runUIServer(port int) error {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	url := fmt.Sprintf("http://localhost:%d", port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return fmt.Errorf("could not listen on %s: %w", addr, err)
+		// Port busy: if it is our own UI, just open it instead of failing.
+		if uiAlreadyRunning(url) {
+			fmt.Printf("ywai UI is already running at %s\n", url)
+			openBrowser(url)
+			return nil
+		}
+		return fmt.Errorf("port %d is in use by another program; try: ywai ui --port %d", port, port+1)
 	}
-	url := fmt.Sprintf("http://localhost:%d", port)
 	fmt.Printf("ywai UI running at %s (Ctrl+C to stop)\n", url)
 	if isInteractiveTerminal() {
 		openBrowser(url)
@@ -1073,4 +1079,15 @@ func sortedCopy(in []string) []string {
 	out := slices.Clone(in)
 	sort.Strings(out)
 	return out
+}
+
+// uiAlreadyRunning reports whether a ywai UI answers at url.
+func uiAlreadyRunning(url string) bool {
+	client := http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get(url + "/api/config")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }

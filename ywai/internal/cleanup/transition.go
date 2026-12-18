@@ -33,6 +33,10 @@ var allowedConfigKeys = []string{
 	"agents",
 	"mcp",
 	"claude_code_tokenbank",
+	"default_model",
+	"tokenbank_mcps",
+	"tokenbank_mcps_optin",
+	"auto_update",
 }
 
 var (

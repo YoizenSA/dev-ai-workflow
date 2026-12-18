@@ -74,6 +74,14 @@ var KnownAgents = []struct {
 			return filepath.Join(homeDir(), ".omp", "agent", "skills")
 		},
 	},
+	{
+		// Antigravity CLI (agy) — config tree under ~/.gemini/antigravity-cli/
+		Name:   "antigravity",
+		Binary: "agy",
+		SkillsPath: func() string {
+			return filepath.Join(homeDir(), ".gemini", "antigravity-cli", "skills")
+		},
+	},
 }
 
 func homeDir() string {
@@ -318,7 +326,7 @@ func pathIfExists(path string) string {
 
 func AvailableNames() []string {
 	return []string{
-		"opencode", "claude-code", "cursor", "codex", "pi", "omp",
+		"opencode", "claude-code", "cursor", "codex", "pi", "omp", "antigravity",
 	}
 }
 

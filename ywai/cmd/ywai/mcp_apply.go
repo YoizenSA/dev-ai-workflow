@@ -16,15 +16,19 @@ import (
 // mcp.WriteAgentConfig (BuildEntryShape) so creds land in the env map.
 func installCatalogEntry(a agent.Agent, entry mcppkg.CatalogEntry, url string, creds map[string]string) error {
 	shape := mcppkg.BuildEntryShape(a.Name, entry, creds)
+	urlKey := "url"
+	if a.Name == "antigravity" {
+		urlKey = "serverUrl"
+	}
 	if entry.URLRequired {
 		if url == "" {
 			return fmt.Errorf("%s needs an endpoint URL", entry.ID)
 		}
 		if entry.Type == "remote" {
-			shape["url"] = url
+			shape[urlKey] = url
 		}
 	} else if url != "" && entry.Type == "remote" {
-		shape["url"] = url
+		shape[urlKey] = url
 	}
 	if _, err := mcppkg.WriteAgentConfig(a.Name, entry.ID, shape); err != nil {
 		return err
@@ -207,6 +211,9 @@ func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool
 			continue
 		}
 		for _, a := range agents {
+			if !mcppkg.SupportsTarget(a.Name) {
+				continue
+			}
 			if err := installCatalogEntry(a, entry, "", nil); err != nil {
 				fmt.Printf("  [%s] Warning: install %s: %v\n", a.Name, m.ID, err)
 			}

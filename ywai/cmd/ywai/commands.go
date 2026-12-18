@@ -781,8 +781,9 @@ persists them in ~/.ywai/mcp-tokens/.`,
 // ---------------------------------------------------------------------------
 
 var uiCmd = &cobra.Command{
-	Use:   "ui",
-	Short: "Serve the minimal ywai UI (TokenBank key, MCPs, skills)",
+	Use:          "ui",
+	Short:        "Serve the minimal ywai UI (TokenBank key, MCPs, skills)",
+	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		port, _ := cmd.Flags().GetInt("port")
 		return runUIServer(port)

@@ -44,6 +44,8 @@ func EntryTargetPath(target string) (string, error) {
 		return filepath.Join(home, ".omp", "agent", "mcp.json"), nil
 	case "claude-code":
 		return config.ClaudeJSONPath(), nil
+	case "antigravity":
+		return filepath.Join(home, ".gemini", "antigravity-cli", "mcp_config.json"), nil
 	default:
 		return "", fmt.Errorf("unknown mcp target %q", target)
 	}
@@ -53,7 +55,7 @@ func topLevelKey(target string) (string, error) {
 	switch target {
 	case "opencode":
 		return "mcp", nil
-	case "pi", "claude-code", "omp":
+	case "pi", "claude-code", "omp", "antigravity":
 		return "mcpServers", nil
 	default:
 		return "", fmt.Errorf("unknown mcp target %q", target)
@@ -67,9 +69,20 @@ func topLevelKey(target string) (string, error) {
 // Slices/maps are stored as []any / map[string]any so the shape survives
 // a JSON round-trip and remains reflect.DeepEqual to the parsed file
 // content — the atomic-writes test pins this directly.
+// SupportsTarget reports whether ywai knows how to write MCP config for target.
+func SupportsTarget(target string) bool {
+	_, err := topLevelKey(target)
+	return err == nil
+}
+
 func BuildEntryShape(target string, entry CatalogEntry, creds map[string]string) map[string]any {
 	shape := map[string]any{}
 	if entry.Type == "remote" {
+		if target == "antigravity" {
+			// agy reads remote servers as {"serverUrl": ...}.
+			shape["serverUrl"] = entry.URL
+			return shape
+		}
 		switch target {
 		case "opencode":
 			shape["type"] = "remote"

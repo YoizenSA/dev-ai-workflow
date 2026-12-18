@@ -14,7 +14,7 @@ import (
 func TestAvailableNames_ContainsAllKnownAgents(t *testing.T) {
 	names := AvailableNames()
 	expected := []string{
-		"opencode", "claude-code", "cursor", "codex", "pi", "omp",
+		"opencode", "claude-code", "cursor", "codex", "pi", "omp", "antigravity",
 	}
 
 	if len(names) != len(expected) {
