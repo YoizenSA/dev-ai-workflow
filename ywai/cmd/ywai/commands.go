@@ -49,9 +49,8 @@ Defaults: engram + trail + context7 MCPs. Run again any time to re-apply.`,
 
 // installCmd is the old name of setup, kept as a hidden alias for one release.
 var installCmd = &cobra.Command{
-	Use:    "install",
-	Short:  "Alias of `ywai setup`",
-	Hidden: true,
+	Use:   "install",
+	Short: "Set up the ywai environment: Engram, skills, profiles, plugins, optional SDD",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runSetup(cmd, applyInstall)
 	},
@@ -727,10 +726,8 @@ var uiCmd = &cobra.Command{
 // every login, with no terminal. There it retires the legacy control server
 // and exits instead of starting the UI and opening a browser.
 var serveCmd = &cobra.Command{
-	Use:        "serve",
-	Short:      "Alias of `ywai ui`",
-	Hidden:     true,
-	Deprecated: "use `ywai ui`",
+	Use:   "serve",
+	Short: "Start the control ywai server",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if !isInteractiveTerminal() {
 			for _, a := range cleanup.RetireLegacyControlServer(homeDirForCleanup()) {
