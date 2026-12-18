@@ -1,6 +1,6 @@
 ---
 name: learn-ywai
-description: "Run and learn ywai: MCP, model profiles, agent groups, doc tours. Trigger: ywai mcp, ywai profile, /learn-ywai."
+description: "Run and learn ywai: setup, update, MCP, doctor, ui, doc tours. Trigger: ywai mcp, ywai setup, /learn-ywai."
 ---
 
 # ywai
@@ -11,15 +11,14 @@ The human does not run these commands. You do.
 
 Two jobs, one skill:
 
-- **Run** — the user wants an MCP on or off, a different model profile, or an agent group installed or removed. Jump to [Commands](#commands).
+- **Run** — the user wants an MCP on or off, TokenBank (re)configured, ywai updated or its health checked. Jump to [Commands](#commands).
 - **Learn** — the user wants to understand ywai (CLI, agents, skills, workflows) rather than change it. Jump to [Teaching](#teaching).
 
 ## Rules
 
 1. **Execute** `ywai …` yourself. Do not paste the command for the user to copy.
 2. **List before mutate.** Confirm the id or name exists.
-3. After MCP or profile changes, tell them to **restart OpenCode**.
-4. Never enable or disable `core`. It stays installed.
+3. After MCP or TokenBank changes, tell them to **restart their agent** (OpenCode, Claude Code, pi, omp).
 
 ## Commands
 
@@ -32,37 +31,21 @@ ywai mcp disable <id>
 ywai mcp auth <id>
 ```
 
-`disable` keeps the config. `auth` is OAuth (figma, github, gitlab, or any catalog entry with `AuthType=oauth`).
+`disable` keeps the config. `auth` is OAuth (figma, github, gitlab, or any catalog entry with `AuthType=oauth`). Defaults: engram, trail, context7. Opt-in: grafana, jam, chrome-devtools (`ywai mcp add <id>`).
 
-### Profile
-
-```bash
-ywai profile list
-ywai profile use <name>
-```
-
-`list` marks the active profile with `*`. Shipped names:
-
-| Name | Effect |
-|---|---|
-| `inherit` | No pinned models. Agents use the session/lead model. |
-| `balanced` | Cost/quality mix. DeepSeek v4 pro/flash on the former Grok/Minimax slots. |
-| `fast` | Flash model on every agent. |
-| `deep` | Top models for design/review. |
-
-### Groups
+### Setup, update, health
 
 ```bash
-ywai groups
-ywai groups enable <name>
-ywai groups disable <name>
+ywai setup            # TokenBank URL + key, MCP opt-ins, Claude Code opt-in
+ywai update           # self-update, then re-apply managed state
+ywai doctor           # read-only health check
+ywai doctor --fix     # apply the transition cleanup + re-apply
+ywai ui               # local UI: TokenBank key, MCPs, extra skills
 ```
-
-Use the names from `ywai groups`. `core` is always on.
 
 ## Done when
 
-The command printed success (`MCP … enabled`, `Active profile: …`, `Group … enabled`) or you reported the error verbatim.
+The command printed success (`MCP … enabled`, `✓ …`) or you reported the error verbatim.
 
 ## Teaching
 

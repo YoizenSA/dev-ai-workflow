@@ -1,39 +1,21 @@
 # Queries — what to run for each question
 
-Always `--json`. Save every output under `/tmp/retro-YYYYMMDD/`.
+Save every output under `/tmp/retro-YYYYMMDD/`. Open `opencode.db` read-only (`sqlite3 -readonly`).
 
 ## Sessions: who did what, how much
 
-```bash
-ywai eval run --days 7 --worktree <name> --json > sessions.json
-ywai eval sessions --project <id> --top 20 --json > sessions-project.json
-# Same data as GET /api/evals/session-analytics?days=7
+```sql
+-- sessions in the window (ms epoch), newest first
+select id, title, directory, time_created from session_v2
+where time_created > (strftime('%s','now','-7 days') * 1000)
+order by time_created desc;
 ```
 
-Read: `agents / skills / models / tools / projects`, `totalCost`, `tokensInput/Output`, `sessionsWithSkill`.
-
-## Evals: did it work, at what cost
-
-```bash
-curl -s "http://localhost:5768/api/evals/runs" | head -c 20000 > eval-runs.json
-curl -s "http://localhost:5768/api/evals/summary?taskId=<id>" > eval-summary.json
-ywai eval bench --task <id> --model <m> --baseline-run latest --rounds 1
-```
-
-Per attempt: `score.weighted`, `gotHard`, `metrics.turns/calls/reads/worstFile/invalid`, `tokensIn/Out`, `costUsd`.
+Join messages/parts for agents, models, tool calls, turns and cost. Check the column names with `.schema session_v2` first: they change between OpenCode releases.
 
 ## Memory: does recall work
 
-```bash
-curl -s "http://localhost:5768/api/engram/search?q=<symptom>&limit=50" > mem-search.json
-curl -s "http://localhost:5768/api/engram/prompts?limit=200" > mem-prompts.json
-curl -s "http://localhost:5768/api/engram/observations?limit=200" > mem-obs.json
-curl -s -X POST "http://localhost:5768/api/engram/memory-evals" \
-  -H 'content-type: application/json' \
-  -d '{"sample_size":100,"k":10,"project":"<X>"}' > mem-eval.json
-```
-
-Read `hit_rate / MRR / misses[].top_result`. A miss with a long prompt is the interesting one.
+Call the Engram MCP tools directly: `mem_search` with each symptom, `mem_context` for the project. A symptom with real past work and no hit is a recall miss; a miss on a long prompt is the interesting one.
 
 ## Git: objective human-feedback proxy
 
