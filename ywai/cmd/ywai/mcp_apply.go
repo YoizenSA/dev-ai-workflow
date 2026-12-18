@@ -172,3 +172,53 @@ func removeMCPFromAgents(id string) error {
 	}
 	return nil
 }
+
+// syncTokenBankMCPs installs every MCP server TokenBank serves into every
+// agent (no opt-in, no reachability probe: the user may be off VPN) and
+// removes ids ywai installed earlier that TokenBank no longer serves. A failed
+// fetch changes nothing.
+func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool) {
+	if cfg.TokenBankURL == "" || cfg.TokenBankAPIKey == "" {
+		return
+	}
+	served := fetchTokenBankMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey)
+	if served == nil {
+		if os.Getenv("YWAI_DEBUG") != "" {
+			fmt.Fprintln(os.Stderr, "debug: tokenbank MCP list unavailable; leaving TokenBank MCPs as they are")
+		}
+		return
+	}
+	keep := map[string]bool{}
+	var ids []string
+	for _, m := range served {
+		if m.ID == "" || m.URL == "" {
+			continue
+		}
+		keep[m.ID] = true
+		ids = append(ids, m.ID)
+		entry := mcppkg.CatalogEntry{ID: m.ID, Name: m.Name, Description: m.Description, Type: "remote", URL: m.URL, Tools: m.Tools, Source: "tokenbank"}
+		if dryRun {
+			fmt.Printf("  Would install TokenBank MCP %s\n", m.ID)
+			continue
+		}
+		for _, a := range agents {
+			if err := installCatalogEntry(a, entry, "", nil); err != nil {
+				fmt.Printf("  [%s] Warning: install %s: %v\n", a.Name, m.ID, err)
+			}
+		}
+		fmt.Printf("  ✓ TokenBank MCP %s\n", m.ID)
+	}
+	if dryRun {
+		return
+	}
+	for _, id := range cfg.TokenBankMCPs {
+		if !keep[id] {
+			_ = removeMCPFromAgents(id)
+			fmt.Printf("  ✓ removed TokenBank MCP %s (no longer served)\n", id)
+		}
+	}
+	cfg.TokenBankMCPs = ids
+	if err := config.SaveConfig(cfg); err != nil {
+		fmt.Printf("  Warning: cannot save ywai config: %v\n", err)
+	}
+}

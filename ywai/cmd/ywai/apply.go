@@ -189,6 +189,9 @@ func applyManaged(o applyOpts) applyResult {
 	// ── MCP + CLIs ────────────────────────────────────────────────────────
 	steps.next("Installing MCP + companion CLIs")
 	installPluginsForAgents(agents, o.Opts.DryRun)
+	if cfg, err := config.LoadConfig(); err == nil {
+		syncTokenBankMCPs(cfg, agents, o.Opts.DryRun)
+	}
 
 	// ── version file ──────────────────────────────────────────────────────
 	steps.next("Refreshing version info")

@@ -12,6 +12,7 @@ import (
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/agent"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 	mcppkg "github.com/Yoizen/dev-ai-workflow/ywai/internal/mcp"
+	"github.com/Yoizen/dev-ai-workflow/ywai/internal/tokenbank"
 )
 
 // mcpCatalogRows is the UI's MCP table: every id exactly once, no matter how
@@ -278,18 +279,13 @@ func TestUIBrowseStatus(t *testing.T) {
 }
 
 // Internal MCPs come from TokenBank at runtime (the public repo ships no
-// internal URL): they show up tagged, install like catalog remote entries,
-// and an unreachable one (off VPN) fails with a plain message.
+// internal URL): they show up tagged and always on; a save never probes them
+// (setup/update install them) so being off VPN cannot fail it.
 func TestUIMCPsIncludeTokenBankServers(t *testing.T) {
 	isolateUIHome(t)
 	fakeUIAgents(t)
-	mcpURL := "http://127.0.0.1:1/mcp"
 	tb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/setup/mcps" {
-			w.WriteHeader(200) // stands in for the MCP endpoint itself
-			return
-		}
-		_, _ = w.Write([]byte(`{"ok":true,"mcps":[{"id":"internal-x","name":"Internal X","description":"d","type":"remote","url":"` + mcpURL + `","tools":["a"]}]}`))
+		_, _ = w.Write([]byte(`{"ok":true,"mcps":[{"id":"internal-x","name":"Internal X","description":"d","type":"remote","url":"http://127.0.0.1:1/mcp","tools":["a"]}]}`))
 	}))
 	defer tb.Close()
 	cfg, _ := config.LoadConfig()
@@ -300,65 +296,41 @@ func TestUIMCPsIncludeTokenBankServers(t *testing.T) {
 
 	rec := uiDo(t, "GET", "/api/mcps", "")
 	var rows []struct {
-		ID     string `json:"id"`
-		Source string `json:"source"`
+		ID       string `json:"id"`
+		Source   string `json:"source"`
+		Selected bool   `json:"selected"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &rows)
 	found := false
 	for _, r := range rows {
-		if r.ID == "internal-x" && r.Source == "tokenbank" {
+		if r.ID == "internal-x" && r.Source == "tokenbank" && r.Selected {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("no tokenbank row in %s", rec.Body)
+		t.Fatalf("no always-on tokenbank row in %s", rec.Body)
 	}
 
-	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["internal-x"]}`)
-	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "Couldn't reach Internal X. Are you on the VPN?") {
-		t.Fatalf("off-VPN put = %d %s", rec.Code, rec.Body)
-	}
-
-	mcpURL = tb.URL + "/mcp"
 	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["internal-x"]}`)
 	if rec.Code != 200 {
-		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+		t.Fatalf("off-VPN put = %d %s", rec.Code, rec.Body)
+	}
+	if cfg, _ := config.LoadConfig(); len(cfg.MCP) != 0 {
+		t.Errorf("tokenbank id leaked into the UI selection: %v", cfg.MCP)
 	}
 }
 
 // Grafana now comes from TokenBank under the same id the public catalog used
 // to ship. A user's old blank/disabled entry must be overwritten cleanly.
-func TestUITokenBankGrafanaOverwritesOldEntry(t *testing.T) {
+func TestSyncTokenBankGrafanaOverwritesOldEntry(t *testing.T) {
 	isolateUIHome(t)
-	fakeUIAgents(t)
-	var tb *httptest.Server
-	tb = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/setup/mcps" {
-			w.WriteHeader(200)
-			return
-		}
-		_, _ = w.Write([]byte(`{"ok":true,"mcps":[{"id":"grafana","name":"Grafana","description":"d","type":"remote","url":"` + tb.URL + `/mcp"}]}`))
-	}))
-	defer tb.Close()
-	cfg, _ := config.LoadConfig()
-	cfg.TokenBankURL, cfg.TokenBankAPIKey = tb.URL, "k"
-	if err := config.SaveConfig(cfg); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := mcppkg.WriteAgentConfig("opencode", "grafana", map[string]any{"type": "remote", "url": "", "enabled": false}); err != nil {
 		t.Fatal(err)
 	}
-	uiDo(t, "GET", "/api/mcps", "")
-	rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana"]}`)
-	if rec.Code != 200 {
-		t.Fatalf("put = %d %s", rec.Code, rec.Body)
-	}
-	section, err := mcppkg.ReadAgentConfig("opencode")
-	if err != nil {
-		t.Fatal(err)
-	}
-	entry, _ := mcppkg.CollectOpenCodeServers(section)["grafana"].(map[string]any)
-	if entry["url"] != tb.URL+"/mcp" || entry["enabled"] == false {
+	stubTokenBankFetch(t, []tokenbank.InternalMCP{{ID: "grafana", Name: "Grafana", URL: "http://g/mcp"}})
+	syncTokenBankMCPs(tbConfig(t), tbAgents, false)
+	entry, _ := openCodeServers(t)["grafana"].(map[string]any)
+	if entry["url"] != "http://g/mcp" || entry["enabled"] == false {
 		t.Errorf("grafana entry = %v", entry)
 	}
 }

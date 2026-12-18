@@ -354,11 +354,12 @@ async function loadMcps() {
   keep = rows.filter(s => s.id === 'browse' && s.selected).map(s => s.id);
   tools = rows.filter(s => s.id !== 'browse');
   for (const s of tools) {
-    const cb = el('input', {type:'checkbox', checked:s.selected, id:'t-' + s.id});
+    const tb = s.source === 'tokenbank';
+    const cb = el('input', {type:'checkbox', checked:s.selected || tb, disabled:tb, id:'t-' + s.id});
     const card = el('div', {className:'tool' + (s.selected ? ' on' : '')},
       el('label', {htmlFor:cb.id}, cb, el('span', {},
         el('b', {textContent:s.name}), el('small', {textContent:friendly[s.id] || s.description || ''}),
-        el('span', {className:'id', textContent:(s.tier === 'default' ? 'Recommended · ' : '') + (s.source === 'tokenbank' ? 'from TokenBank · ' : '') + s.id}))));
+        el('span', {className:'id', textContent:(s.tier === 'default' ? 'Recommended · ' : '') + (tb ? 'Included with TokenBank · from TokenBank · ' : '') + s.id}))));
     s.cb = cb; s.inputs = [];
     if (s.url_required || (s.env || []).length) {
       const f = el('div', {className:'fields', hidden:!s.selected});
@@ -591,7 +592,7 @@ var loadTokenBankMCPs = func(cfg *config.UserConfig) {
 		return
 	}
 	var es []mcppkg.CatalogEntry
-	for _, m := range tokenbank.FetchMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey) {
+	for _, m := range fetchTokenBankMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey) {
 		if m.ID == "" || m.URL == "" {
 			continue
 		}
@@ -604,6 +605,9 @@ var loadTokenBankMCPs = func(cfg *config.UserConfig) {
 	}
 	mcppkg.SetRemoteEntries(es)
 }
+
+// fetchTokenBankMCPs is tokenbank.FetchMCPs; a var so tests stub TokenBank.
+var fetchTokenBankMCPs = tokenbank.FetchMCPs
 
 // mcpAgentTargets are the agent configs ywai writes MCP entries into; they
 // are also where a server's env and URL live (no separate store).
@@ -674,7 +678,8 @@ func mcpCatalogRows(cfg *config.UserConfig) []mcpRow {
 		rows = append(rows, r)
 	}
 	for _, e := range mcppkg.RemoteEntries() {
-		rows = append(rows, mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: "opt-in", Selected: selected[e.ID], Source: e.Source})
+		// Served by TokenBank = always installed by setup/update; not a choice.
+		rows = append(rows, mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: "tokenbank", Selected: true, Source: e.Source})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return rows
@@ -717,6 +722,9 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			if _, known := mcppkg.CatalogByID(id); !known && !wiredByYwai[id] {
 				writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("unknown MCP id %q", id)})
 				return
+			}
+			if e, _ := mcppkg.CatalogByID(id); e.Source == "tokenbank" {
+				continue // managed by setup/update, never a UI selection
 			}
 			want[id] = true
 		}
@@ -765,12 +773,6 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("%s needs an endpoint URL", id)})
 				return
 			}
-			if entry.Source == "tokenbank" {
-				if err := mcppkg.ProbeRemote(entry); err != nil {
-					writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-					return
-				}
-			}
 			if len(creds) == 0 {
 				creds = nil
 			}
@@ -779,11 +781,20 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 		// Remove deselected servers from the agent configs; install newly
 		// selected ones.
 		for id := range current {
-			if !want[id] {
+			if e, _ := mcppkg.CatalogByID(id); !want[id] && e.Source != "tokenbank" {
 				_ = removeMCPFromAgents(id)
 			}
 		}
-		cfg.MCP = body.MCP
+		var kept []string
+		if body.MCP != nil {
+			kept = []string{}
+		}
+		for _, id := range body.MCP {
+			if want[strings.TrimSpace(id)] {
+				kept = append(kept, strings.TrimSpace(id))
+			}
+		}
+		cfg.MCP = kept
 		if err := config.SaveConfig(cfg); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
