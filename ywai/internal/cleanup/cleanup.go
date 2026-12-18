@@ -49,8 +49,11 @@ const retiredHookMarker = "skill-registry refresh"
 const codegraphPackage = "@colbymchenry/codegraph"
 
 // Options controls what Run cleans. Home is the machine home directory; Repo
-// is walked for stray .atl directories. Apply=false runs a dry pass: the same
-// actions are reported but nothing on disk changes.
+// is a repository walked for stray .atl / .codegraph indexes. An empty Repo
+// means "HOME artifacts only" and leaves the current directory alone — that is
+// what the automatic setup/update pass uses; the repo walk belongs to an
+// explicit `ywai doctor --fix`, which reports the list first. Apply=false runs
+// a dry pass: the same actions are reported but nothing on disk changes.
 type Options struct {
 	Home  string
 	Repo  string
@@ -461,6 +464,7 @@ func hookMatches(group any, marker string) bool {
 // --- CodeGraph ----------------------------------------------------------------
 
 func (c *collector) cleanCodegraph(repo string) {
+	// The global npm package is a HOME-level artifact: every pass handles it.
 	if _, err := exec.LookPath("codegraph"); err == nil {
 		if c.opts.Apply {
 			cmd := exec.Command("npm", "rm", "-g", codegraphPackage)
@@ -473,6 +477,12 @@ func (c *collector) cleanCodegraph(repo string) {
 		} else {
 			c.logf("%s %s (global npm)", c.verb(), codegraphPackage)
 		}
+	}
+	// The index is repo-scoped. An empty Repo means "HOME artifacts only"
+	// (setup/update); filepath.Join would otherwise turn it into a relative
+	// path and delete <cwd>/.codegraph.
+	if repo == "" {
+		return
 	}
 	c.removePath(filepath.Join(repo, ".codegraph"), "CodeGraph index")
 }

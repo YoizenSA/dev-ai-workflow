@@ -81,9 +81,10 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 
 	// Transition cleanup runs first so the migration in it (config.json →
 	// config.yaml) is done before the config below is read.
+	// HOME artifacts only: the repo walk (.atl / .codegraph under the cwd)
+	// is an explicit `ywai doctor --fix`, never a setup side effect.
 	actions := cleanup.Run(cleanup.Options{
 		Home:  homeDirForCleanup(),
-		Repo:  repoDirForCleanup(),
 		Apply: !dryRun,
 	})
 	if len(actions) > 0 {
@@ -231,9 +232,9 @@ skills, agent profiles, TokenBank providers, plugins and MCPs.`,
 
 		// Transition cleanup runs on every update so an upgrade from an old
 		// install lands clean without manual steps.
+		// HOME artifacts only, same as setup.
 		actions := cleanup.Run(cleanup.Options{
 			Home:  homeDirForCleanup(),
-			Repo:  repoDirForCleanup(),
 			Apply: !dryRun,
 		})
 		if len(actions) > 0 {

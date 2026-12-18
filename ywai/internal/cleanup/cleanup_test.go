@@ -267,3 +267,43 @@ func TestCleanVSCodePrompts_DryRunTouchesNothing(t *testing.T) {
 		t.Fatalf("dry run should report the file, got %v", c.actions)
 	}
 }
+
+// The repo walk deletes .atl / .codegraph under a repository. That is fine
+// for an explicit `ywai doctor --fix`, not as a side effect of every
+// setup/update: an empty Repo means "HOME artifacts only" and must leave the
+// current directory alone.
+func TestCleanEmptyRepoLeavesCwdAlone(t *testing.T) {
+	home, repo := sandboxHome(t)
+	_ = repo
+	cwd := t.TempDir()
+	must := func(p string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	codegraph := filepath.Join(cwd, ".codegraph", "index")
+	atl := filepath.Join(cwd, "project", ".atl", "index")
+	must(codegraph)
+	must(atl)
+	t.Chdir(cwd)
+
+	// HOME-scoped pass (what setup/update run): the repo is not walked.
+	actions := Run(Options{Home: home, Repo: "", Apply: true})
+	for _, p := range []string{codegraph, atl} {
+		if !exists(p) {
+			t.Errorf("Repo=\"\" must not touch %s; actions: %v", p, actions)
+		}
+	}
+
+	// Explicit pass with a repo: both indexes go.
+	Run(Options{Home: home, Repo: cwd, Apply: true})
+	for _, p := range []string{codegraph, atl} {
+		if exists(p) {
+			t.Errorf("Repo=cwd should remove %s", p)
+		}
+	}
+}
