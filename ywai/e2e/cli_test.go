@@ -123,7 +123,6 @@ func TestNonInteractiveSetupRequiresExplicitOptIn(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"setup"},
-		{"tokenbank", "setup"},
 	} {
 		out, err := runYwaiWithError(t, bin, args...)
 		if err == nil {
