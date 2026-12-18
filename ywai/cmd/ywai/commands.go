@@ -38,7 +38,7 @@ var setupCmd = &cobra.Command{
 	Long: `One command setup:
 
   1. TokenBank URL + API key (prompts; flags/env for CI)
-  2. Optional MCP opt-ins (grafana, jam, chrome-devtools)
+  2. Optional MCP opt-ins (jam, chrome-devtools); internal ones such as grafana come from TokenBank
   3. Optional: use TokenBank for Claude Code too
   4. Engram, extra skills, the reviewer agent profile, plugins, companion CLIs
 
@@ -1099,7 +1099,7 @@ func init() {
 	doctorCmd.Flags().Bool("fix", false, "apply the transition cleanup and re-apply managed state")
 
 	mcpCmd.AddCommand(mcpListCmd, mcpAddCmd, mcpRemoveCmd, mcpEnableCmd, mcpDisableCmd, mcpAuthCmd)
-	mcpAddCmd.Flags().String("url", "", "endpoint URL for per-deployment MCP servers (e.g. grafana)")
+	mcpAddCmd.Flags().String("url", "", "endpoint URL for per-deployment MCP servers")
 	mcpAddCmd.Flags().StringSlice("env", nil, "credential as KEY=VALUE (repeatable)")
 
 	uiCmd.Flags().IntP("port", "p", 5768, "port for the ywai UI server")

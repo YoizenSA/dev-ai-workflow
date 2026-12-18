@@ -14,7 +14,7 @@ var DefaultMCPs = []string{"engram", "trail", "context7", "browse"}
 
 // OptInMCPs are the MCP servers setup offers as an explicit choice. They are
 // never installed silently; `mcp add` or the UI turn them on.
-var OptInMCPs = []string{"grafana", "jam", "chrome-devtools"}
+var OptInMCPs = []string{"jam", "chrome-devtools"}
 
 // UserConfig is the single ywai configuration file (~/.ywai/config.yaml).
 // After the simplification it carries only what setup/ui need: TokenBank

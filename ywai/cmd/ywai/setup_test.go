@@ -10,8 +10,8 @@ import (
 // Picking an opt-in MCP adds it to the defaults; it does not replace them.
 func TestPromptOptInMCPsStartsFromDefaults(t *testing.T) {
 	cfg := &config.UserConfig{}
-	promptOptInMCPs(cfg, func(id string) bool { return id == "grafana" })
-	want := append(append([]string(nil), config.DefaultMCPs...), "grafana")
+	promptOptInMCPs(cfg, func(id string) bool { return id == "jam" })
+	want := append(append([]string(nil), config.DefaultMCPs...), "jam")
 	if !reflect.DeepEqual(cfg.MCP, want) {
 		t.Errorf("MCP = %v, want %v", cfg.MCP, want)
 	}

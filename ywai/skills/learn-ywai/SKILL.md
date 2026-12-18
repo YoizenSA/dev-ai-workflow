@@ -31,7 +31,7 @@ ywai mcp disable <id>
 ywai mcp auth <id>
 ```
 
-`disable` keeps the config. `auth` is OAuth (figma, github, gitlab, or any catalog entry with `AuthType=oauth`). Defaults: engram, trail, context7. Opt-in: grafana, jam, chrome-devtools (`ywai mcp add <id>`).
+`disable` keeps the config. `auth` is OAuth (figma, github, gitlab, or any catalog entry with `AuthType=oauth`). Defaults: engram, trail, context7. Opt-in: jam, chrome-devtools (`ywai mcp add <id>`). Grafana is not in the public catalog: it comes from TokenBank once you paste your key (`ywai setup`), then shows up in `ywai ui` to turn on.
 
 ### Setup, update, health
 

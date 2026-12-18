@@ -344,7 +344,7 @@ const friendly = {
   'brave-search':'Search the web with Brave.',
   'codemod':'Large, repeatable code upgrades.'
 };
-const urlHint = {'grafana':'Your Grafana tool address, like https://grafana.yourcompany.com/mcp'};
+const urlHint = {};
 let tools = [], keep = [];
 async function loadMcps() {
   const rows = await api('GET', '/api/mcps');
@@ -584,7 +584,8 @@ type mcpRow struct {
 
 // loadTokenBankMCPs registers the internal MCP servers TokenBank serves to
 // this key, so CatalogByID resolves them. Failures leave the list empty.
-func loadTokenBankMCPs(cfg *config.UserConfig) {
+// A var so tests can stand in a TokenBank list.
+var loadTokenBankMCPs = func(cfg *config.UserConfig) {
 	if cfg.TokenBankURL == "" || cfg.TokenBankAPIKey == "" {
 		mcppkg.SetRemoteEntries(nil)
 		return

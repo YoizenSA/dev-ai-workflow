@@ -20,7 +20,7 @@ import (
 // Canonical IDs (keep in sync with catalog.go). `*` = required secret env.
 //
 //   context7, microsoft-learn, github (remote, client OAuth)
-//   chrome-devtools, grafana*, playwright, postgres*, mysql*
+//   chrome-devtools, playwright, postgres*, mysql*
 //   engram, graft, brave-search*, codemod
 //
 // Removed on 2026-09-12 (broken or pointless): git and docker pointed at
@@ -73,7 +73,7 @@ var _ = CatalogEntry{}
 // TestCatalog_Len pins the size of the catalog. If a future addition
 // sneaks in without updating this test, it fails.
 func TestCatalog_Len(t *testing.T) {
-	const want = 15
+	const want = 14
 	got := len(Catalog())
 	if got != want {
 		t.Errorf("len(Catalog()) = %d, want %d", got, want)
@@ -88,7 +88,6 @@ func TestCatalog_ContainsAllExpectedIDs(t *testing.T) {
 		"microsoft-learn",
 		"meta-devtools",
 		"chrome-devtools",
-		"grafana",
 		"jam",
 		"playwright",
 		"github",
@@ -472,7 +471,7 @@ func TestRemoteEntriesResolveButStayOutOfCatalog(t *testing.T) {
 	if e, ok := CatalogByID("internal-x"); !ok || e.Source != "tokenbank" {
 		t.Fatalf("CatalogByID(internal-x) = %+v, %v", e, ok)
 	}
-	if len(Catalog()) != 15 {
+	if len(Catalog()) != 14 {
 		t.Fatalf("remote entries leaked into Catalog()")
 	}
 	if len(RemoteEntries()) != 1 {

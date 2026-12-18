@@ -11,6 +11,7 @@ import (
 
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/agent"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
+	mcppkg "github.com/Yoizen/dev-ai-workflow/ywai/internal/mcp"
 )
 
 // mcpCatalogRows is the UI's MCP table: every id exactly once, no matter how
@@ -24,8 +25,8 @@ func TestMCPCatalogRowsAreUniqueAndTipped(t *testing.T) {
 		}
 		seen[r.ID] = true
 	}
-	if len(rows) != 15 {
-		t.Errorf("rows = %d, want 15 (the catalog is the single source)", len(rows))
+	if len(rows) != 14 {
+		t.Errorf("rows = %d, want 14 (the catalog is the single source)", len(rows))
 	}
 	tier := map[string]string{}
 	for _, r := range rows {
@@ -215,20 +216,27 @@ func fakeUIAgents(t *testing.T) {
 func TestUIMCPsCollectURLAndEnv(t *testing.T) {
 	isolateUIHome(t)
 	fakeUIAgents(t)
-	rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana"]}`)
+	// No public catalog entry needs a URL any more; a test-only one keeps the
+	// URLRequired validation covered.
+	old := loadTokenBankMCPs
+	loadTokenBankMCPs = func(*config.UserConfig) {
+		mcppkg.SetRemoteEntries([]mcppkg.CatalogEntry{{ID: "byo", Name: "BYO", Type: "remote", URLRequired: true}})
+	}
+	t.Cleanup(func() { loadTokenBankMCPs = old; mcppkg.SetRemoteEntries(nil) })
+	rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":["byo"]}`)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "URL") {
-		t.Fatalf("grafana without url = %d %s", rec.Code, rec.Body)
+		t.Fatalf("byo without url = %d %s", rec.Code, rec.Body)
 	}
 	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["postgres"]}`)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "DATABASE_URL") {
 		t.Fatalf("postgres without env = %d %s", rec.Code, rec.Body)
 	}
-	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana","postgres"],"config":{"grafana":{"url":"https://g.example/mcp"},"postgres":{"env":{"DATABASE_URL":"s3cret-dsn"}}}}`)
+	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["byo","postgres"],"config":{"byo":{"url":"https://g.example/mcp"},"postgres":{"env":{"DATABASE_URL":"s3cret-dsn"}}}}`)
 	if rec.Code != 200 {
 		t.Fatalf("put = %d %s", rec.Code, rec.Body)
 	}
 	// Empty secret = keep the stored one.
-	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana","postgres"],"config":{"postgres":{"env":{"DATABASE_URL":""}}}}`)
+	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["byo","postgres"],"config":{"postgres":{"env":{"DATABASE_URL":""}}}}`)
 	if rec.Code != 200 {
 		t.Fatalf("keep secret = %d %s", rec.Code, rec.Body)
 	}
@@ -252,10 +260,6 @@ func TestUIMCPsCollectURLAndEnv(t *testing.T) {
 	}
 	for _, r := range rows {
 		switch r.ID {
-		case "grafana":
-			if !r.URLRequired || r.URL != "https://g.example/mcp" {
-				t.Errorf("grafana row = %+v", r)
-			}
 		case "postgres":
 			if len(r.Env) != 1 || !r.Env[0].Secret || !r.Env[0].Set {
 				t.Errorf("postgres row = %+v", r)
@@ -319,5 +323,42 @@ func TestUIMCPsIncludeTokenBankServers(t *testing.T) {
 	rec = uiDo(t, "PUT", "/api/mcps", `{"mcp":["internal-x"]}`)
 	if rec.Code != 200 {
 		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Grafana now comes from TokenBank under the same id the public catalog used
+// to ship. A user's old blank/disabled entry must be overwritten cleanly.
+func TestUITokenBankGrafanaOverwritesOldEntry(t *testing.T) {
+	isolateUIHome(t)
+	fakeUIAgents(t)
+	var tb *httptest.Server
+	tb = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/setup/mcps" {
+			w.WriteHeader(200)
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"mcps":[{"id":"grafana","name":"Grafana","description":"d","type":"remote","url":"` + tb.URL + `/mcp"}]}`))
+	}))
+	defer tb.Close()
+	cfg, _ := config.LoadConfig()
+	cfg.TokenBankURL, cfg.TokenBankAPIKey = tb.URL, "k"
+	if err := config.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mcppkg.WriteAgentConfig("opencode", "grafana", map[string]any{"type": "remote", "url": "", "enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	uiDo(t, "GET", "/api/mcps", "")
+	rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":["grafana"]}`)
+	if rec.Code != 200 {
+		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+	}
+	section, err := mcppkg.ReadAgentConfig("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _ := mcppkg.CollectOpenCodeServers(section)["grafana"].(map[string]any)
+	if entry["url"] != tb.URL+"/mcp" || entry["enabled"] == false {
+		t.Errorf("grafana entry = %v", entry)
 	}
 }

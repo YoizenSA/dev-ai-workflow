@@ -311,16 +311,3 @@ func RemoveVisionMCP(configPath, agentName string) error {
 func InstallChromeDevToolsMCP(configPath, agentName string) error {
 	return InstallCatalogMCP(configPath, agentName, "chrome-devtools")
 }
-
-// InstallGrafanaMCP registers the Grafana MCP server, disabled and with no
-// endpoint.
-//
-// A Grafana MCP lives on the user's own network, so ywai has no URL to write
-// and shipping one in a public repo is out of the question. Installing it blank
-// but disabled is what makes it visible in the UI, where the URL is filled in
-// and the server switched on — a catalog entry nobody installs is a server
-// nobody discovers. Disabled matters: an enabled entry with no URL is a server
-// the agent tries and fails to reach on every start.
-func InstallGrafanaMCP(configPath, agentName string) error {
-	return InstallCatalogMCP(configPath, agentName, "grafana")
-}

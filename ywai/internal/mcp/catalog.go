@@ -114,17 +114,6 @@ var catalog = []CatalogEntry{
 		Docs:       "https://github.com/ChromeDevTools/chrome-devtools-mcp",
 	},
 	{
-		ID: "grafana", Name: "Grafana",
-		Description: "Query Loki logs, Prometheus metrics and dashboards from your Grafana",
-		Category:    "observability", Icon: "📈", Popular: true,
-		// No URL: a Grafana MCP lives on your own network, so there is no
-		// default worth shipping and a real hostname has no business in a
-		// public repo. URLRequired makes the install UI ask for it.
-		Type: "remote", URLRequired: true,
-		Tools: []string{"query_loki_logs", "query_prometheus", "list_datasources", "search_dashboards", "get_panel_image"},
-		Docs:  "https://github.com/grafana/mcp-grafana",
-	},
-	{
 		// Opt-in (Q5). It left the catalog on 2026-09-12 as a niche SaaS
 		// integration; it is back because setup offers it explicitly.
 		ID: "jam", Name: "Jam",

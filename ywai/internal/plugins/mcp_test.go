@@ -155,7 +155,8 @@ func TestMCPConfigPath_OtherHostsKeepTheirPath(t *testing.T) {
 
 // Older ywai wrote trail, chrome-devtools and grafana into settings.json.
 // Claude Code ignores them there, and leaving them behind keeps a second,
-// stale copy of each server. Cleanup must remove only the ids ywai owns.
+// stale copy of each server. Cleanup must remove only the ids ywai owns;
+// grafana now comes from TokenBank, so a user's grafana entry is left alone.
 func TestRemoveYwaiMCPsFromClaudeSettings(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -177,8 +178,8 @@ func TestRemoveYwaiMCPsFromClaudeSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RemoveYwaiMCPsFromClaudeSettings: %v", err)
 	}
-	if len(removed) != 3 {
-		t.Fatalf("removed = %v, want trail, chrome-devtools, grafana", removed)
+	if len(removed) != 2 {
+		t.Fatalf("removed = %v, want trail, chrome-devtools", removed)
 	}
 
 	root := readConfigRoot(t, settings)
@@ -189,8 +190,8 @@ func TestRemoveYwaiMCPsFromClaudeSettings(t *testing.T) {
 	if _, ok := servers["chrome-devtools"]; ok {
 		t.Error("chrome-devtools survived in settings.json")
 	}
-	if _, ok := servers["grafana"]; ok {
-		t.Error("grafana survived in settings.json")
+	if _, ok := servers["grafana"]; !ok {
+		t.Error("a user's grafana entry must survive")
 	}
 	if _, ok := servers["my-server"]; !ok {
 		t.Error("a server ywai does not own must survive")
