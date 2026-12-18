@@ -94,6 +94,18 @@ func Run(opts Options) []string {
 	return c.actions
 }
 
+// RetireLegacyControlServer runs only the legacy control-server pass (stop
+// and remove its autostart unit, agent, task and pid file) and returns what
+// it did. `ywai serve` calls it when an old autostart unit launches it.
+func RetireLegacyControlServer(home string) []string {
+	if !filepath.IsAbs(home) {
+		return nil
+	}
+	c := &collector{opts: Options{Home: home, Apply: true}}
+	c.cleanLegacyControlServer(home)
+	return c.actions
+}
+
 type collector struct {
 	opts    Options
 	actions []string

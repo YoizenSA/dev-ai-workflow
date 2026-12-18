@@ -91,7 +91,8 @@ func (c *collector) cleanLegacyControlServer(home string) {
 
 	// `ywai serve --background` wrote a pid file next to the data dir.
 	if data, err := os.ReadFile(pidFile); err == nil {
-		if pid := legacyServerPID(data); pid > 0 && isYwaiServeProcess(pid) {
+		// Never ourselves: `ywai serve` runs this pass on its way out.
+		if pid := legacyServerPID(data); pid > 0 && pid != os.Getpid() && isYwaiServeProcess(pid) {
 			if c.opts.Apply {
 				if err := stopProcess(pid); err != nil {
 					fmt.Printf("  Warning: could not stop the legacy ywai server (PID %d): %v\n", pid, err)

@@ -25,7 +25,9 @@ func runUIServer(port int) error {
 	}
 	url := fmt.Sprintf("http://localhost:%d", port)
 	fmt.Printf("ywai UI running at %s (Ctrl+C to stop)\n", url)
-	openBrowser(url)
+	if isInteractiveTerminal() {
+		openBrowser(url)
+	}
 
 	return http.Serve(ln, uiHandler(port))
 }

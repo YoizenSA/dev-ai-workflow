@@ -701,12 +701,23 @@ var uiCmd = &cobra.Command{
 
 // serveCmd is the old name of ui, kept as a hidden alias for one release. The
 // legacy flags are accepted and ignored: the UI is foreground-only now.
+//
+// Old autostart units (systemd, launchd, schtasks) still run `ywai serve` at
+// every login, with no terminal. There it retires the legacy control server
+// and exits instead of starting the UI and opening a browser.
 var serveCmd = &cobra.Command{
 	Use:        "serve",
 	Short:      "Alias of `ywai ui`",
 	Hidden:     true,
 	Deprecated: "use `ywai ui`",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if !isInteractiveTerminal() {
+			for _, a := range cleanup.RetireLegacyControlServer(homeDirForCleanup()) {
+				fmt.Println(a)
+			}
+			fmt.Println("The ywai control server is retired; run `ywai ui` from a terminal.")
+			return nil
+		}
 		port, _ := cmd.Flags().GetInt("port")
 		return runUIServer(port)
 	},
@@ -897,7 +908,8 @@ func promptYesNo(label string, def bool) bool {
 	}
 }
 
-func openBrowser(url string) {
+// openBrowser opens url in the default browser; a var so tests can stub it.
+var openBrowser = func(url string) {
 	switch runtime.GOOS {
 	case "darwin":
 		_ = exec.Command("open", url).Start()
@@ -945,9 +957,9 @@ func init() {
 	mcpAddCmd.Flags().String("url", "", "endpoint URL for per-deployment MCP servers (e.g. grafana)")
 	mcpAddCmd.Flags().StringSlice("env", nil, "credential as KEY=VALUE (repeatable)")
 
-	uiCmd.Flags().Int("port", 5768, "port for the ywai UI server")
-	serveCmd.Flags().Int("port", 5768, "port for the ywai UI server")
-	serveCmd.Flags().Bool("background", false, "deprecated: the UI runs in the foreground")
+	uiCmd.Flags().IntP("port", "p", 5768, "port for the ywai UI server")
+	serveCmd.Flags().IntP("port", "p", 5768, "port for the ywai UI server")
+	serveCmd.Flags().BoolP("background", "b", false, "deprecated: the UI runs in the foreground")
 	_ = serveCmd.Flags().MarkHidden("background")
 	serveCmd.Flags().Bool("no-update", false, "deprecated: no-op")
 	_ = serveCmd.Flags().MarkHidden("no-update")
