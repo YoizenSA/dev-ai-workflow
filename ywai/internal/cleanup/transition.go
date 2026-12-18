@@ -230,16 +230,58 @@ func ywaiToolList(value string) bool {
 	return true
 }
 
-// ywaiModelValue reports whether a `model:` value is one ywai wrote
-// (`provider/model`). Claude Code's bare tiers (sonnet, opus, haiku, inherit)
-// and claude-* ids belong to files authored by Claude-native tooling.
-func ywaiModelValue(value string) bool {
+// ywaiModelValue reports whether a `model:` value is one ywai wrote.
+//
+// `provider/model` is the line ywai's model-profile apply added. `inherit` is
+// what the workflow exporter writes on an orchestrator node; it is also a
+// valid Claude Code value, so it only counts for a workflow export whose
+// tools are opencode-style ids. Claude Code's tiers and claude-* ids belong to
+// files authored by Claude-native tooling.
+func ywaiModelValue(value, base, tools string) bool {
 	v := strings.TrimSpace(value)
+	if v == "inherit" {
+		return isYwaiWorkflowExportName(base) && isOpenCodeToolIDs(tools)
+	}
 	switch v {
-	case "", "sonnet", "opus", "haiku", "inherit":
+	case "", "sonnet", "opus", "haiku":
 		return false
 	}
 	return strings.Contains(v, "/") && !strings.HasPrefix(strings.ToLower(v), "claude")
+}
+
+// isYwaiWorkflowExportName reports whether an agent file name is a
+// `<seed>-...` id ywai's workflow exporter produced.
+func isYwaiWorkflowExportName(base string) bool {
+	for _, seed := range ywaiWorkflowSeeds {
+		if strings.HasPrefix(base, seed+"-") {
+			return true
+		}
+	}
+	return false
+}
+
+var openCodeToolIDRe = regexp.MustCompile(`^[a-z0-9]+(?:_\*)?$`)
+
+// isOpenCodeToolIDs reports whether every tool token is a lowercase
+// opencode-style id and at least one carries an underscore or wildcard
+// (trail_*, web_search, context7_*). Claude Code names its tools Read, Edit,
+// Bash, so a Claude-native file never looks like this.
+func isOpenCodeToolIDs(value string) bool {
+	tokens := strings.Split(value, ",")
+	if len(tokens) == 0 || strings.TrimSpace(value) == "" {
+		return false
+	}
+	marked := false
+	for _, tok := range tokens {
+		tok = strings.TrimSpace(tok)
+		if !openCodeToolIDRe.MatchString(tok) {
+			return false
+		}
+		if strings.ContainsAny(tok, "_*") {
+			marked = true
+		}
+	}
+	return marked
 }
 
 // isYwaiGeneratedAgent reports whether a markdown agent file was written by
@@ -267,8 +309,11 @@ func isYwaiGeneratedAgent(content, base string) bool {
 	if end < 0 {
 		return false
 	}
-	hasTools := false
-	sawDescription := false
+
+	// Frontmatter keys may come in any order (tools before model or after),
+	// so collect first and validate the model line with the tools known.
+	var toolsVal, modelVal string
+	sawModel := false
 	for _, line := range lines[1:end] {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
@@ -288,23 +333,29 @@ func isYwaiGeneratedAgent(content, base string) bool {
 			if v != base && !strings.HasSuffix(v, "/"+base) {
 				return false
 			}
-		case "description":
-			sawDescription = true
-		case "mode":
+		case "description", "mode":
 		case "tools":
-			hasTools = true
-			if !ywaiToolList(val) {
-				return false
-			}
+			toolsVal = val
 		case "model":
-			if !ywaiModelValue(val) {
-				return false
-			}
+			modelVal = val
+			sawModel = true
 		default:
 			return false
 		}
 	}
-	return hasTools && sawDescription
+	if toolsVal == "" || !ywaiToolList(toolsVal) {
+		return false
+	}
+	if sawModel && !ywaiModelValue(modelVal, base, toolsVal) {
+		return false
+	}
+	// A description is always present in a ywai-generated file.
+	for _, line := range lines[1:end] {
+		if strings.HasPrefix(strings.TrimSpace(line), "description:") {
+			return true
+		}
+	}
+	return false
 }
 
 // isYwaiWorkflowCommand reports whether a slash command file is one of ywai's

@@ -511,6 +511,10 @@ func TestCleanRemovesGeneratedAgentsInEveryHost(t *testing.T) {
 		filepath.Join(claude, "goal-backend.md"):           "---\nname: goal-backend\ndescription: Backend development of the approved plan.\ntools: bash,trail_*,context7_*,edit,glob,grep,read,skill,write\n---\n\n# Dev Agent\n",
 		filepath.Join(claude, "goal-reviewer.md"):          "---\nname: goal-reviewer\ndescription: Reviews the plan.\ntools: read,glob,grep\n---\n\n# Reviewer\n",
 		filepath.Join(claude, "qa-exploratory-dev-fix.md"): "---\nname: qa-exploratory-dev-fix\ndescription: Fix.\ntools: bash,read,edit\n---\n\nfix\n",
+		// The exporter writes `model: inherit` on an orchestrator node. That
+		// value is also valid in Claude Code, so it only counts when the name
+		// is a workflow export and the tools are opencode-style ids.
+		filepath.Join(claude, "goal-orchestrator.md"): "---\nname: goal-orchestrator\ndescription: Technical lead orchestrating the feature delivery cycle.\ntools: context7_*,glob,graft_*,grep,question,read,skill,task\nmodel: inherit\n---\n\n# Orchestrator\n",
 		// pi / omp installers.
 		filepath.Join(pi, "core", "architect.md"): "---\nname: core/architect\ndescription: >\n  Architecture and design agent.\ntools: read, glob, grep, webfetch, websearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Architect Agent\n",
 		filepath.Join(omp, "qa-dev.md"):           "---\nname: qa-dev\ndescription: >\n  QA developer agent.\ntools: read, edit, write, bash, glob, grep, web_search, task, ask\nmodel: opencode-admin/x\n---\n\n# QA Developer Agent\n",
@@ -526,9 +530,12 @@ func TestCleanRemovesGeneratedAgentsInEveryHost(t *testing.T) {
 		filepath.Join(omp, "dev.md"):    "---\nname: dev\ndescription: Mine.\ntools: read, edit\ncolor: blue\n---\n\nmine\n",
 		filepath.Join(pi, "dev.md"):     "# dev\n\nno frontmatter at all\n",
 		// Authored by Claude-native tooling or gentle-ai: names ywai never shipped.
-		filepath.Join(claude, "jd-judge-a.md"):   "---\nname: jd-judge-a\ndescription: >\n  Adversarial code reviewer.\nmodel: sonnet\ntools: Read, Glob, Grep, mcp__plugin_engram_engram__mem_search\n---\n\njudge\n",
-		filepath.Join(claude, "sdd-apply.md"):    "---\nname: sdd-apply\ndescription: >\n  Implement code changes.\nmodel: sonnet\ntools: Read, Edit, Write, Glob, Grep, Bash\n---\n\nsdd\n",
-		filepath.Join(claude, "review-risk.md"):  "---\nname: review-risk\ndescription: R1 Risk reviewer.\nmodel: sonnet\ntools: Read, Grep, Glob\n---\n\n# R1\n",
+		filepath.Join(claude, "jd-judge-a.md"):  "---\nname: jd-judge-a\ndescription: >\n  Adversarial code reviewer.\nmodel: sonnet\ntools: Read, Glob, Grep, mcp__plugin_engram_engram__mem_search\n---\n\njudge\n",
+		filepath.Join(claude, "sdd-apply.md"):   "---\nname: sdd-apply\ndescription: >\n  Implement code changes.\nmodel: sonnet\ntools: Read, Edit, Write, Glob, Grep, Bash\n---\n\nsdd\n",
+		filepath.Join(claude, "review-risk.md"): "---\nname: review-risk\ndescription: R1 Risk reviewer.\nmodel: sonnet\ntools: Read, Grep, Glob\n---\n\n# R1\n",
+		// `model: inherit` with Claude-style tools is a Claude Code agent that
+		// merely shares its name with a ywai role.
+		filepath.Join(claude, "planning.md"):     "---\nname: planning\ndescription: >\n  My own planning agent.\nmodel: inherit\ntools: Read, Edit, Bash\n---\n\nmine\n",
 		filepath.Join(pi, "gentle-ai-worker.md"): "---\nname: gentle-ai-worker\ndescription: Scoped writer.\ntools: read, grep, find, edit, write\n---\n\nworker\n",
 		filepath.Join(pi, "scenario-critic.md"):  "---\nname: scenario-critic\ndescription: >\n  Adversarial reviewer.\ntools: read,glob,grep\n---\n\ncritic\n",
 	}
