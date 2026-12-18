@@ -220,14 +220,23 @@ func removeEntry(target string) error {
 
 func readable(e SurfaceEntry) bool { return !e.Broken && e.Hash != "" }
 
+// readableCount counts distinct readable copies: a link to a copy already
+// counted (how Claude Code reads ~/.agents/skills) is the same copy.
 func readableCount(entries []SurfaceEntry) int {
-	n := 0
+	seen := map[string]bool{}
 	for _, e := range entries {
 		if readable(e) {
-			n++
+			seen[realPath(e.Path)] = true
 		}
 	}
-	return n
+	return len(seen)
+}
+
+func realPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return filepath.Clean(p)
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -281,7 +290,7 @@ func PlanStandardize(s Surface) []StandardizeAction {
 		}
 		a := StandardizeAction{Name: sk.Name, Status: sk.Status, Keep: best.Path, Remove: []string{}}
 		for _, e := range sk.Entries {
-			if readable(e) && e.Path != best.Path {
+			if readable(e) && realPath(e.Path) != realPath(best.Path) {
 				a.Remove = append(a.Remove, e.Path)
 			}
 		}

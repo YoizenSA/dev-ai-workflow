@@ -137,3 +137,20 @@ func TestApplyStandardizeNeverRemovesLastCopy(t *testing.T) {
 		t.Errorf("last copy removed: %v", err)
 	}
 }
+
+// A host link pointing at the canonical copy is how Claude Code reads
+// ~/.agents/skills: it is not a duplicate and must never be removed.
+func TestLinkToSameCopyIsNotDuplicate(t *testing.T) {
+	agents, claude := t.TempDir(), t.TempDir()
+	dir := writeSurfaceSkill(t, agents, "ado", "same")
+	if err := os.Symlink(dir, filepath.Join(claude, "ado")); err != nil {
+		t.Fatal(err)
+	}
+	s := ScanRoots(map[string]string{"global-agents": agents, "global-claude": claude}, nil)
+	if got := s.Skills[0].Status; got != "unique" {
+		t.Errorf("status = %q, want unique", got)
+	}
+	if plan := PlanStandardize(s); len(plan) != 0 {
+		t.Errorf("plan = %+v, want none", plan)
+	}
+}
