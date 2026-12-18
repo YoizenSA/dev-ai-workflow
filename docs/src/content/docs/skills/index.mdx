@@ -9,16 +9,8 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Qué son
 
-Guías especializadas (`SKILL.md`). OpenCode 2 **anuncia** id + descripción; el body entra cuando el modelo llama la tool `skill`. `skills.txt` del agente es la allowlist.
-
-## Dos capas
-
-| Capa | Qué es | Ejemplo |
-|---|---|---|
-| **Base (gentle-ai)** | Skills del ecosistema que `ywai install` trae con `InstallEcosystem` | `typescript`, `playwright`, `react-19`, `dotnet`, `go-testing` |
-| **Extra (ywai)** | 30 skills propias en `ywai/skills/` | `angular`, `yz-ui`, `tdd`, `ado` |
-
-El `skills.txt` de cada agente mezcla ambas capas. Ver la [referencia completa de las extra →](/dev-ai-workflow/skills/reference).
+Guías especializadas (`SKILL.md`). OpenCode 2 **anuncia** id + descripción; el
+body entra cuando el modelo llama la tool `skill`.
 
 ```
 Tú: "@dev Crea un componente Angular con yz-ui"
@@ -29,6 +21,14 @@ El modelo llama skill("angular") / skill("yz-ui")
      ↓
 Resultado: código que sigue esos patrones
 ```
+
+## Instalación
+
+`ywai setup` copia todos los skills extra a `~/.agents/skills` (copia canónica;
+OpenCode la lee nativa y Claude Code via links en `~/.claude/skills`). Los
+del proyecto van en `mi-proyecto/.opencode/skills/mi-skill/SKILL.md` y
+OpenCode los descubre por sí solo. Ver la
+[referencia completa de las extra →](/dev-ai-workflow/skills/reference).
 
 ## Skills extra incluidos
 
@@ -62,25 +62,23 @@ Resultado: código que sigue esos patrones
 | Skill | Tecnología |
 |---|---|
 | `git-commit` | Commits convencionales, SemVer y releases |
-| `resolving-merge-conflicts` | Resolución profunda de conflictos de git merge y rebase |
+| `resolving-merge-conflicts` | Resolución de conflictos de git merge y rebase |
 | `delegate-opencode2` | Delegación acotada de tareas al worker opencode2 |
 | `bulk-read` | Lectura y resumen eficiente de archivos grandes |
 | `ado` | Azure DevOps PRs y work items vía el CLI `ado` |
-| `learn-ywai` | MCP on/off, profiles y grupos, y `/learn-ywai` para aprender desde los docs |
+| `learn-ywai` | MCPs, configuración y `/learn-ywai` para aprender desde los docs |
 | `workflow-retro` | Retro de fricción (trae el command `/workflow-retro`) |
 | `code-review` | Review de diffs por defectos probados |
 
-### Arquitectura, Diseño y Grilling
+### Arquitectura y Diseño
 
 | Skill | Tecnología |
 |---|---|
 | `codebase-design` | Diseño de módulos profundos, seams y design-it-twice |
-| `domain-modeling` | Construcción activa de modelo de dominio, glosarios y ADRs |
+| `domain-modeling` | Modelo de dominio, glosarios y ADRs |
 | `diagnosing-bugs` | Loop estructurado de diagnóstico para bugs y regresiones |
-| `improve-codebase-architecture` | Auditoría de arquitectura con reporte HTML |
 | `grilling` | Entrevista implacable para desafiar decisiones y planes |
-| `grill-with-docs` | Atajo `/grill-with-docs` para grilling generando ADRs y glosario |
-| `visual-thinking` | Canvas HTML de ideas y decisiones con Mermaid (trae `/visual-thinking`) |
+| `visual-thinking` | Canvas HTML de ideas y decisiones con Mermaid |
 
 ### Documentación y Meta
 
@@ -89,8 +87,7 @@ Resultado: código que sigue esos patrones
 | `adr-skill` | ADRs ejecutables para agentes |
 | `diks` | Notas Zettelkasten de infra en el repo Infra |
 | `writing-great-skills` | Principios para escribir skills predecibles |
-| `teach` | Enseñar un tema en este workspace |
-| `i-have-adhd` | Formato de salida para lector con TDAH |
+| `skill-creator` | Skills LLM-first con frontmatter válido |
 
 ## Ver skills disponibles
 
@@ -98,31 +95,8 @@ Resultado: código que sigue esos patrones
 ywai skills
 ```
 
-## Crear un skill personalizado
-
-1. Crear `mi-proyecto/.opencode/skills/mi-skill/SKILL.md`
-2. Reiniciar OpenCode (`opencode2`)
-
-El `skills.txt` no aplica en tu proyecto: es la allowlist de los perfiles de agente del **repo de ywai** (`ywai/agents/...`). OpenCode anuncia los skills del proyecto por sí solo. Los agentes sin allowlist (`ask`, `finder`, `orchestrator`...) lo cargan sin nada extra; los que tienen allowlist (p. ej. `dev`) solo ven lo de su lista, y para sumarles uno hay que editar su perfil en el repo de ywai.
-
-## Skills por agente
-
-Fuente: `skills.txt` de cada perfil (`ywai/agents/...`). Los ids base (`typescript`, `playwright`, `decision-mapping`) resuelven contra el catálogo de gentle-ai; el resto son las extra de arriba.
-
-| Agente | Skills |
-|---|---|
-| `dev` | typescript (base), git-commit, diagnosing-bugs, codebase-design, adr-skill, improve-codebase-architecture, yz-ui |
-| `qa` | typescript, playwright (base), diagnosing-bugs |
-| `reviewer` | git-commit, code-review, judgment-day, ponytail |
-| `devops` | devops, git-commit, docker |
-| `orchestrator` | ponytail, codebase-design, adr-skill, improve-codebase-architecture, yz-ui |
-| `planning` | codebase-design, decision-mapping (base) |
-| `ask`, `finder`, `advisor` | Sin allowlist (usan lo general del sistema) |
-| `scenario-runner` | qa-evidence, gherkin-bdd, condition-based-waiting, playwright-e2e-testing, diagnosing-bugs, jev-gate |
-| `test-author` | ado, gherkin-bdd, playwright-e2e-testing |
-| `qa-feedback` | qa-evidence, ado, gherkin-bdd |
-| `planner-draft` | adr-skill, codebase-design |
-
 <Aside type="tip">
-El modelo carga un skill **por id**. Si no está en el `skills.txt` del agente, no se anuncia.
+El modelo carga un skill **por id**. Para sumar o quitar skills del setup,
+editá `ywai/skills/` en el repo (o borralos del directorio canológico y
+corré `ywai update`).
 </Aside>

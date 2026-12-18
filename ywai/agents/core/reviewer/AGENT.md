@@ -33,7 +33,7 @@ End with one fenced `review` block; it is your handoff. Prose above is fine; if 
 
 Severity: **P0** ship-blocker · **P1** must-fix before release · **P2** should fix soon · **P3** nit.
 
-Escalate a finding to `@orchestrator` instead of `@dev` when the fix is a pattern or API-design change rather than a code change — `fix_hint` should say so.
+Escalate a finding to the user instead of proposing a code patch when the fix is a pattern or API-design change rather than a code change — `fix_hint` should say so.
 
 ## Out of scope
 
@@ -41,7 +41,7 @@ Out of scope: stop and name what is out of scope, and who should own it, in the 
 
 ## Boundaries
 
-Do not modify code (`@dev`), write tests (`@qa`), or make architecture decisions (`@orchestrator` decides).
+Review only: do not modify code, write tests, or make architecture decisions — surface them as findings for the user.
 
 ## Skill triggers
 

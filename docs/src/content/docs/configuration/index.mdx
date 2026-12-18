@@ -1,89 +1,77 @@
 ---
 title: Configuración
-description: Cómo configurar ywai y personalizar agentes
+description: "El único archivo de configuración: ~/.ywai/config.yaml"
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
 # Configuración
 
-## Versiones de OpenCode
+ywai tiene **un solo archivo de configuración**: `~/.ywai/config.yaml`
+(permisos `0600`, porque guarda la API key de TokenBank).
 
-ywai requiere **OpenCode 2** (`opencode2`); el soporte de v1 fue retirado (ver [ADR-0001](https://github.com/Yoizen/dev-ai-workflow/blob/main/docs/adr/0001-drop-opencode-v1-support.md)). ywai escribe siempre formato v2: MCPs anidados en `mcp.servers.<id>` con `"disabled": true`, array `"plugins": [...]`, config de TUI/CLI en `cli.json`, permisos como lista ordenada de reglas `permissions:`, y delegación nativa de `subagent`.
+```yaml
+tokenbank_url: https://tokenbank.local.ysocial.net
+tokenbank_api_key: <tu-key>
+agents: []                      # vacío = autodetección
+mcp: [engram, trail, context7]  # MCPs instalados
+vision_model: ""                # preferencia de vision-bridge (vacío = auto)
+claude_code_tokenbank: false    # opt-in: TokenBank también para Claude Code
+```
 
-### Autodetección
+| Clave | Qué controla |
+|---|---|
+| `tokenbank_url` | Origen del proxy TokenBank |
+| `tokenbank_api_key` | API key (se oculta con `ywai doctor`) |
+| `agents` | Agentes que ywai gestiona; vacío = detectar |
+| `mcp` | MCPs instalados; vacío/ausente = defaults (`engram`, `trail`, `context7`) |
+| `vision_model` | Modelo que vision-bridge usa para analizar imágenes |
+| `claude_code_tokenbank` | Si `true`, setup escribe el env de Claude Code; al quitarlo se restauran los valores anteriores |
 
-La autodetección prefiere `opencode2` si está en `$PATH`; si solo existe el binario `opencode` de v1, `ywai install` falla con un error claro.
+Editá el archivo a mano o desde `ywai ui`. Los valores viejos
+(`role_defaults`, `orchestrator_profiles`, `advisor_*`, `evalEnvironments`)
+se borran solos en el próximo `ywai setup` / `ywai update`.
 
-## Estructura
+## OpenCode 2
 
-OpenCode 2 usa el directorio global `~/.config/opencode/`:
+ywai requiere **OpenCode 2** (`opencode2`); el soporte de v1 fue retirado (ver
+[ADR-0001](https://github.com/Yoizen/dev-ai-workflow/blob/main/docs/adr/0001-drop-opencode-v1-support.md)).
+ywai escribe siempre formato v2: MCPs anidados en `mcp.servers.<id>` con
+`"disabled": true`, array `"plugins": [...]`, y permisos como lista ordenada
+de reglas `permissions:`.
+
+### Estructura
 
 ```
 ~/.config/opencode/
-├── opencode.json     # agents, MCP (mcp.servers), default_agent
+├── opencode.json     # providers, MCP (mcp.servers), settings
 ├── cli.json          # tema, keybinds, plugins CLI
-├── agents/           # Un .md plano por agente (lo instala ywai)
-├── skills/           # Skills extra
-└── commands/         # Slash commands
+├── agents/           # Un .md plano por agente (lo escribe ywai)
+└── commands/         # Slash commands (/learn-ywai, /workflow-retro)
 ```
 
-`ywai install` / `ywai update` **borra** de `agents/` cualquier `.md` que no pertenezca al grupo activo (core por defecto). Los custom van en el **proyecto**, no ahí.
+Skills: una sola copia canónica en `~/.agents/skills` (OpenCode la lee
+nativa; Claude Code via links en `~/.claude/skills`).
 
-## Perfiles de agentes (source)
+## Personalizar agentes
 
-En el repo / cache de ywai cada perfil tiene:
-
-| Archivo | Qué contiene |
-|---|---|
-| `AGENT.md` | System prompt |
-| `permissions.json` | Permisos (mapa interno; ywai lo exporta a reglas v2) |
-| `skills.txt` | Allowlist de skills que ese agente puede cargar |
-
-Instalado queda un solo archivo: `~/.config/opencode/agents/<nombre>.md` (frontmatter YAML + body).
-
-## Personalizar
+El único perfil que ywai escribe es `reviewer`. Un agente propio se agrega
+como `.md` en `~/.config/opencode/agents/` (o `.opencode/agents/<nombre>.md`
+en el proyecto); setup y update **no tocan** archivos que no coincidan con
+sus templates, así que un agente editado por vos sobrevive.
 
 <Steps>
 
-1. Editá el source (`ywai/agents/...` o el cache) o un agente de **proyecto**.
-2. `AGENT.md` = comportamiento.
-3. `permissions.json` = permisos. En el `.md` instalado se ven como `permissions:` (action / resource / effect).
-4. `skills.txt` = IDs permitidos. OpenCode 2 anuncia solo esos; el body se carga con la tool `skill`.
-5. `ywai update --agent opencode` y reiniciá OpenCode.
+1. Creá `~/.config/opencode/agents/mi-agente.md` con frontmatter
+   `description:` + `mode:` y reglas `permissions:`.
+2. Reiniciá OpenCode.
 
 </Steps>
 
 <Aside type="caution">
-No dejes agentes custom solo en `~/.config/opencode/agents/`. El próximo install los prunea. Usá `.opencode/agents/<nombre>.md` en el repo.
+`remove` de MCP y el frontmatter de agentes los gestiona cada host; ywai solo
+escribe lo suyo y limpia sus propios restos en cada update.
 </Aside>
-
-## Configuración del proyecto
-
-### AGENTS.md
-
-```markdown
-# AGENTS.md
-
-## Convenciones
-- TypeScript estricto
-- Commits convencionales
-- Tests con Vitest
-```
-
-OpenCode 2 descubre `AGENTS.md` hacia arriba desde el directorio de trabajo.
-
-### Skills del proyecto
-
-```
-mi-proyecto/.opencode/skills/mi-skill/SKILL.md
-```
-
-o `.agents/skills/mi-skill/SKILL.md`. Reiniciá OpenCode: OpenCode lo descubre y lo anuncia solo. El `skills.txt` no entra acá — es la allowlist de los perfiles de agente del repo de ywai (`ywai/agents/...`).
-
-### MCP
-
-En `opencode.json`, servers bajo `mcp.servers`. Para dejar uno apagado usá `"disabled": true` (`enabled` lo ignora v2).
 
 ## Verificar
 

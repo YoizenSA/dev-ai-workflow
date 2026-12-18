@@ -1,12 +1,14 @@
 ﻿# ywai — One command to set up your AI dev environment
 
-Wrapper around [gentle-ai](https://github.com/Gentleman-Programming/gentle-ai) that adds extra skills, project templates, and one-command install/update.
+`ywai setup` plus a TokenBank key is the whole product: it configures OpenCode
+and Claude Code with the TokenBank provider, wires the default MCP servers,
+copies ywai's extra skills, and installs the optional `reviewer` agent.
 
 ---
 
 ## Quick Start
 
-### Con installer
+### With the installer
 
 ```powershell
 # Windows (PowerShell)
@@ -18,7 +20,7 @@ irm https://github.com/Yoizen/dev-ai-workflow/releases/latest/download/install.p
 curl -fsSL https://github.com/Yoizen/dev-ai-workflow/releases/latest/download/install.sh | bash
 ```
 
-### Con Go desde el repo clonado
+### With Go from a cloned repo
 
 ```bash
 cd ywai
@@ -26,15 +28,22 @@ bash scripts/prepare-embedded.sh
 go install -tags embedded ./cmd/ywai
 ```
 
-### Uso
+### Usage
 
 ```bash
-ywai install                  # Install gentle-ai + ecosystem + all extra skills
-ywai install --dry-run        # Preview changes without applying
-ywai install --agent opencode  # Install for specific agent
-ywai update                   # Self-update + sync + re-link
+ywai setup                    # Interactive: TokenBank key, MCP opt-ins, everything else
+ywai setup --dry-run          # Preview changes without applying
+ywai setup --agent opencode   # Set up a specific agent only
+ywai setup --url <url> --key <key>   # Non-interactive (or YWAI_TOKENBANK_URL / YWAI_TOKENBANK_KEY)
+ywai update                   # Self-update + re-apply managed state
 ywai skills                   # List extra skills
+ywai mcp list                 # MCP servers: selection, tier, installed state
+ywai doctor                   # Health check (add --fix to clean up + re-apply)
+ywai ui                       # Minimal web UI: TokenBank key, MCPs, skills
 ```
+
+`ywai install` still works as a hidden alias of `ywai setup` (deprecated for
+one release), together with `ywai tokenbank setup|configure` and `ywai serve`.
 
 ---
 
@@ -42,231 +51,78 @@ ywai skills                   # List extra skills
 
 | Command | Description |
 |---------|-------------|
-| `ywai install` | Install gentle-ai + ecosystem + extra skills + project init |
-| `ywai update` | Self-update + upgrade + sync + re-seed + re-link + rename orchestrator |
-| `ywai init <type>` | Copy AGENTS.md/REVIEW.md for a project type |
+| `ywai setup` | One-command setup: TokenBank, MCPs, skills, reviewer profile |
+| `ywai update` | Self-update + re-apply everything ywai manages |
 | `ywai skills` | List available extra skills |
 | `ywai agents` | List detected AI agents |
-| `ywai status` | Show ywai installation status |
-| `ywai config` | Manage ywai configuration |
-| `ywai doctor` | Run gentle-ai health check |
-| `ywai serve` | Start the Control UI server (port 5768) |
-| `ywai ui` | Open Control UI in the default browser |
-| `ywai daemon` | **Deprecated** — use `ywai serve` instead |
+| `ywai doctor` | Read-only health check; `--fix` = cleanup + re-apply |
+| `ywai mcp` | List / add / remove / auth MCP servers |
+| `ywai ui` | Minimal foreground web UI (port 5768) |
+| `ywai uninstall` | Remove what ywai installed; `--purge` also deletes `~/.ywai` |
 
-### Install flags
+### Setup flags
 
 | Flag | Description |
 |------|-------------|
-| `--type, -t` | Project type (react, nest, dotnet, etc.) |
 | `--agent, -a` | Specific agent (auto-detects if omitted) |
 | `--dry-run` | Preview changes without applying |
-| `--mcp` | Install Microsoft Learn MCP (for opencode) |
-| `--ponytail` | Install ponytail (YAGNI / minimal-code): OpenCode plugin + Claude Code marketplace; default on (`--ponytail=false` to skip) |
-| `--autostart` | Configure control server to start automatically on system boot |
+| `--url` | TokenBank URL (default: `https://tokenbank.local.ysocial.net`) |
+| `--key` | TokenBank API key (prefer the hidden prompt or `YWAI_TOKENBANK_KEY`) |
+| `--ponytail` | Install ponytail (YAGNI / minimal-code plugin); default on (`--ponytail=false` to skip) |
+| `--trail-build` | Also install the trail-build plugin (first trail graph build) |
 
 ### Configuration
 
-ywai stores configuration in `~/.ywai/config.yaml`. Use the `config` command to manage it:
+Everything lives in `~/.ywai/config.yaml` (mode 0600). Edit it by hand or from
+the UI; setup writes it for you:
 
-```bash
-ywai config get                    # Show all configuration
-ywai config get default_scope     # Get specific value
-ywai config set default_scope workspace  # Set a value
-ywai config reset                 # Reset to defaults
+```yaml
+tokenbank_url: https://tokenbank.local.ysocial.net
+tokenbank_api_key: <your-key>
+agents: []                     # empty = auto-detect
+mcp: [engram, trail, context7] # installed MCP servers
+vision_model: ""               # vision-bridge model preference (empty = auto)
+claude_code_tokenbank: false   # opt-in: use TokenBank for Claude Code too
 ```
-
-Available configuration options:
-- `default_persona`: Agent persona (gentleman, neutral, custom)
-- `default_scope`: Install scope (global, workspace)
-- `default_tui`: Use TUI by default (true/false)
-- `default_mcp`: Install MCP by default for opencode (true/false)
-- `default_ponytail`: Install ponytail plugin by default for opencode (true/false)
-- `colored_output`: Use colored output (true/false)
-- `log_level`: Logging level (debug, info, warn, error)
-- `server.port`: Default port for the control server (number, default `5768`)
-- `server.background`: Run server in background by default (true/false)
-- `server.mcp`: Start MCP adapter by default (true/false)
-- `server.autostart`: Configure autostart on system boot (true/false)
 
 ---
 
-## Control UI
+## What setup does
 
-`ywai serve` unifica Workflows y la configuración de agentes en un solo servidor web con una SPA (React + Vite). Incluye autostart vía systemd/launchd y health checks.
-
-### Quick start
-
-```bash
-# Start the server (blocking, foreground)
-ywai serve
-
-# Start in background
-ywai serve --background
-
-# Open in browser (once the server is running)
-ywai ui
-
-# Configure autostart on boot (macOS launchd / Linux systemd)
-ywai install --autostart
-```
-
-### ywai serve flags
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--port, -p` | `5768` | Port for the control server |
-| `--background, -b` | `false` | Run in background (detach from terminal) |
-| `--no-mcp` | `false` | Don't start the MCP adapter |
-| `--mcp-only` | `false` | Run as MCP adapter only (stdio JSON-RPC, no HTTP) |
-
-### What you get
-
-| Endpoint | Description |
-|----------|-------------|
-| `http://localhost:5768/` | Redirects to the Workflows dashboard |
-| `http://localhost:5768/workflows/` | Workflow Studio — design and run agent workflows |
-| `http://localhost:5768/health` | Health check endpoint |
-| `http://localhost:5768/memories/` | Engram memory management — search, edit, consolidate, timeline |
-
-### Autostart
-
-| OS | Mechanism | File |
-|----|-----------|------|
-| macOS | launchd | `~/Library/LaunchAgents/com.ywai.server.plist` |
-| Linux | systemd | `~/.config/systemd/user/ywai-server.service` |
-| Windows | Registry | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
-
-Check status: `ywai config get server.autostart`
-
-### Deprecated
-
-- `ywai daemon` → use `ywai serve` instead
+1. **TokenBank**: prompts for the URL (default `https://tokenbank.local.ysocial.net`)
+   and the API key, then writes the provider into opencode.json, pi and omp.
+2. **MCPs**: defaults `engram` (memory), `trail` (repo context graph) and
+   `context7` (library docs). Opt-ins offered during setup: `grafana`, `jam`,
+   `chrome-devtools`. Everything else is available via `ywai mcp add`.
+3. **Claude Code (opt-in)**: answer yes to "Use TokenBank for Claude Code too?"
+   and setup writes `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN` (plus the
+   three tier models) into `~/.claude/settings.json`. Removing the opt-in
+   restores your previous env values.
+4. **Skills**: ywai's extra skills are copied into the canonical
+   `~/.agents/skills` (OpenCode reads it natively; Claude Code via links).
+5. **Reviewer agent**: the only profile ywai ships. Optional by design — you
+   invoke it on purpose for fresh-context code review. Never a default, never
+   forced.
+6. **Companion CLIs**: `ado` and `trail` are installed globally (non-fatal).
+7. **Cleanup**: artifacts from older ywai releases (retired agents, workflows,
+   plugins, config keys) are removed automatically on every setup/update.
 
 ---
 
 ## Supported Agents
 
-**Detected** (15) — ywai finds these and copies its extra skills into them:
+Profile install + TokenBank + MCPs: **opencode** (OpenCode 2), **claude-code**,
+**pi**, **omp**.
 
-opencode, claude-code, cursor, windsurf, gemini-cli, vscode-copilot, codex, kimi, antigravity, pi, omp
-
-**Agent profiles installed** (5) — these get the full ywai agent set:
-
-opencode, claude-code, vscode-copilot, pi, omp
+Skills-only: cursor, codex and anything else ywai detects.
 
 ---
 
-## Extra Skills (on top of gentle-ai)
+## Extra Skills
 
-| Skill | Technology |
-|:---|:---|
-| `typescript` | TypeScript strict patterns |
-| `react-19` | React 19 + React Compiler |
-| `biome` | Biome linter/formatter |
-| `angular/*` | Angular (core, forms, performance, architecture) |
-| `dotnet` | .NET 9 / ASP.NET Core |
-| `devops` | Azure Pipelines, Helm, Kubernetes |
-| `playwright` | E2E testing |
-| `git-commit` | Conventional commits |
-| `yz-ui` | Yoizen UI design system |
-
----
-
-## What gentle-ai installs (via ywai)
-
-| Component | What it does |
-|-----------|-------------|
-| **Engram** | Persistent cross-session memory (MCP server) |
-| **SDD** | Spec-Driven Development — 11 skills + orchestrator |
-| **Skills** | 21 ecosystem skills (SDD, branch-pr, issue-creation, etc.) |
-| **Context7** | Latest framework docs via MCP |
-| **Persona** | Agent personality injection (neutral) |
-| **Permissions** | Auto-approve security defaults per agent |
-| **Theme** | Kanagawa theme overlay |
-
-**Not installed:** GGA (Gentleman Guardian Angel)
-
----
-
-## Custom Agents (injected by ywai)
-
-| Agent | What it does |
-|-------|-------------|
-| `sdd-orchestrator` | Renamed from `gentle-orchestrator` — SDD conductor |
-| `ask` | Read-only Q&A — answers questions, never modifies code |
-
----
-
-## Elegir el modo correcto
-
-| Complejidad | Modo | Ejemplo |
-|-------------|------|---------|
-| Fix / tweak | Agent | "Arregla el typo en el header" |
-| Feature clara | Agent | "Agrega boton de logout" |
-| Feature que hay que pensar | Plan -> Agent | "Sistema de notificaciones" |
-| Feature grande / multi-dia | SDD Orchestrator | "Migrar auth a OAuth2" |
-
----
-
-## Comandos SDD Orchestrator
-
-### Atajos
-
-| Comando | Que hace |
-|---------|----------|
-| `sdd:new <nombre>` | Crea propuesta para un nuevo change |
-| `sdd:ff <nombre>` | Fast-forward: propuesta + spec + diseno + tasks |
-
-### Slash commands
-
-| Comando | Que hace |
-|---------|----------|
-| `/sdd-init` | Inicializa el flujo SDD en el proyecto |
-| `/sdd-explore` | Explora una idea antes de crear el change |
-| `/sdd-propose` | Crea propuesta del change |
-| `/sdd-spec` | Genera specs y requerimientos |
-| `/sdd-design` | Genera diseno tecnico y decisiones de arquitectura |
-| `/sdd-tasks` | Breakdown en tareas de implementacion |
-| `/sdd-apply` | Implementa tareas del change activo |
-| `/sdd-verify` | Verifica implementacion contra la spec |
-| `/sdd-archive` | Archiva un change terminado |
-
----
-
-## Ejemplo completo
-
-```text
-> /sdd-init
-SDD inicializado para este repositorio.
-
-> sdd:new login-con-google
-Creando propuesta 'login-con-google'...
-  -> sdd/changes/login-con-google/proposal.md
-
-> sdd:ff login-con-google
-Fast-forward: generando spec, diseno y tareas...
-  -> sdd/changes/login-con-google/specs/auth/spec.md
-  -> sdd/changes/login-con-google/design.md
-  -> sdd/changes/login-con-google/tasks.md
-
-> /sdd-apply
-Implementando tarea 1.1: Agregar boton de login...
-Implementando tarea 2.1: Configurar OAuth...
-Implementando tarea 2.2: Manejar callback...
-Todas las tareas completadas.
-```
-
----
-
-## Que modelo usar
-
-| Tarea | Modelo recomendado | Por que |
-|------|-------------------|---------|
-| Planning / diseno | Opus 4.6 | Mejor razonamiento |
-| Implementacion | Codex 5.3 / Sonnet 4.6 | Optimizado para codigo |
-| Commits, PRs, docs | Gemini 3 Flash | Barato, suficiente para texto |
-| Code review critica | Codex 5.3 | Detecta bugs sutiles |
+`ywai skills` lists everything ywai copies into your agents: TypeScript strict
+patterns, React 19, Biome, Angular, .NET, DevOps (Azure Pipelines, Helm, K8s),
+Playwright E2E, git-commit conventions, the Yoizen UI design system, and more.
 
 ---
 
@@ -274,4 +130,3 @@ Todas las tareas completadas.
 
 - Issues: https://github.com/Yoizen/dev-ai-workflow/issues
 - Repository: https://github.com/Yoizen/dev-ai-workflow
-- Upstream: https://github.com/Gentleman-Programming/gentle-ai

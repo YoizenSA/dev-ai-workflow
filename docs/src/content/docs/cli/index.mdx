@@ -1,141 +1,61 @@
 ---
-title: Comandos CLI
-description: Todos los comandos de ywai y cuándo usarlos
+title: CLI
+description: Todos los comandos de ywai
 ---
 
-import { Card, Aside } from '@astrojs/starlight/components';
+# CLI
 
-# Comandos CLI
+## Comandos
 
-ywai instala y gestiona **su propio** entorno: ecosistema gentle-ai, Engram, skills, perfiles, plugins y Trail. Ver [`ywai install --help`](https://github.com/Yoizen/dev-ai-workflow) para los flags completos.
+| Comando | Qué hace |
+|---|---|
+| `ywai setup` | Setup completo: TokenBank, MCPs, skills, reviewer |
+| `ywai update` | Self-update (`--beta` para prereleases) + re-aplica |
+| `ywai agents` | Lista los agentes detectados |
+| `ywai skills` | Lista los skills extra disponibles |
+| `ywai doctor` | Health check de solo lectura |
+| `ywai doctor --fix` | Limpieza de transición + re-aplicar estado gestionado |
+| `ywai mcp list` | MCPs: catálogo, selección e instalación |
+| `ywai mcp add <id>` | Instala y selecciona un MCP (`--url`, `--env KEY=VALUE`) |
+| `ywai mcp remove <id>` | Quita un MCP de los configs y de la selección |
+| `ywai mcp auth <id>` | OAuth para MCPs remotos que lo necesitan |
+| `ywai ui` | Servidor web mínimo en el puerto 5768 (foreground) |
+| `ywai uninstall` | Quita lo que ywai instaló (`--purge` borra `~/.ywai`) |
 
-## Quick reference
+## Flags de setup / update
 
-| Comando | Qué hace | Cuándo usarlo |
-|---|---|---|
-| `ywai install` | Ecosistema, Engram, skills, perfiles, plugins/Trail | Primera vez |
-| `ywai update` | Binario + re-aplica todo lo que ywai gestiona | Después de una release |
-| `ywai doctor` | Diagnóstico de solo lectura | Si algo no funciona |
-| `ywai status` | Estado de la instalación y agentes detectados | Verificación rápida |
-| `ywai skills` | Lista skills extra | Ver qué hay instalado |
-| `ywai agents` | Lista agentes detectados | Verificar configuración |
-| `ywai groups` | Lista grupos de agentes | Ver qué grupos hay |
-| `ywai groups enable <name>` | Instala los perfiles de ese grupo | Sumar un grupo de `groups.local.json` |
-| `ywai groups disable <name>` | Quita esos perfiles (no core) | Apagar un grupo |
-| `ywai ui` | Abre la UI en el navegador | Usar Workflows, Evals, Settings |
-| `ywai serve` | Inicia el servidor de control | Servidor always-on |
-| `ywai stop` | Detiene el servidor de fondo | Apagar el servidor |
-| `ywai mcp list` | Lista MCP en opencode.json | Ver qué está on/off |
-| `ywai mcp enable/disable <id>` | Activa o desactiva un MCP instalado | Sin desinstalar |
-| `ywai mcp auth <id>` | Autentica un MCP por OAuth | MCP remotos |
-| `ywai config get/set/list <key>` | Lee o modifica la configuración (`~/.ywai/config.yaml`) | Ej: `tokenbank_url` |
-| `ywai profile list` | Lista profiles de modelo (balanced/fast/deep/inherit) | Ver el activo |
-| `ywai profile use <name>` | Cambia profile y aplica modelos | `inherit` no pinea modelos |
-| `ywai advisor model/off` | Modelo del segundo revisor / apagarlo | Segunda opinión por turno |
-| `ywai eval run` | Uso real de agentes/skills/modelos desde sesiones | Ver qué se usa |
-| `ywai eval bench/compare` | Correr evals contra modelos | Comparar perfiles |
-| `ywai env list/create/start` | Ambientes opencode2 aislados | `dev`, `qa`, `personal` |
-| `ywai dev/qa/personal` | Atajos: entrar al ambiente aislado | Trabajo aislado |
-| `ywai session list/start/stop` | Gestionar sesiones de desarrollo | Sesiones |
-| `ywai tokenbank setup/configure` | Usar el proxy TokenBank | URL + API key |
-| `ywai clean` | Borra artefactos de installs viejos | Limpieza |
-| `ywai uninstall` | Quita lo que ywai instaló en tus agentes | Desinstalar |
+| Flag | Descripción |
+|---|---|
+| `--agent, -a` | Un solo agente (opencode, claude-code, pi, omp) |
+| `--dry-run` | Muestra qué haría sin aplicar nada |
+| `--url` | URL de TokenBank |
+| `--key` | API key (preferí el prompt oculto o `YWAI_TOKENBANK_KEY`) |
+| `--ponytail` | Plugin ponytail (default on; `--ponytail=false` lo saltea) |
+| `--trail-build` | Plugin trail-build (primer build del grafo) |
 
-## Detalles
+Variables de entorno para CI: `YWAI_TOKENBANK_URL` y `YWAI_TOKENBANK_KEY`.
 
-### `ywai install`
+## Alias ocultos (un release)
 
-Setup de ywai: ecosistema, Engram, skills extra, perfiles de agentes, plugins (incluye Trail) e init de proyecto. En OpenCode deja **solo** los agentes del grupo activo (borra leftovers en `~/.config/opencode/agents/`). El host es `opencode2`.
+| Alias | Equivale a |
+|---|---|
+| `ywai install` | `ywai setup` (los flags viejos son no-ops ocultos) |
+| `ywai tokenbank setup` | `ywai setup` |
+| `ywai tokenbank configure` | Re-configura los agentes con las credenciales guardadas |
+| `ywai serve` | `ywai ui` (foreground; `--background` es ignorado) |
+| `ywai mcp enable/disable` | `ywai mcp add/remove` (deprecados) |
 
-```bash
-ywai install                    # Instalación completa
-ywai install --dry-run          # Ver qué cambiaría
-ywai install --agent opencode   # Solo para un agente
-ywai install --all-groups       # Todos los perfiles en disco
-ywai install --group <name>     # Sumar un grupo
-```
-
-**Default:** `core`. Engram se instala siempre. Los skills, perfiles de agente y plugins también.
-
-**Flags útiles:** `--mcp` (Microsoft Learn MCP), `--meta-mcp` (Meta Developer Tools MCP), `--ponytail` (plugin YAGNI, activado por defecto; `--ponytail=false` para omitir), `--group` (repetible) / `--all-groups`.
-
-### `ywai update`
-
-Un comando alcanza: actualiza el binario y re-aplica lo gestionado.
+## Ejemplos
 
 ```bash
-ywai update
-ywai update --beta          # último prerelease
-ywai update --dry-run
-ywai update --agent opencode
-```
+# No interactivo (CI)
+YWAI_TOKENBANK_URL=https://tokenbank.local.ysocial.net \
+YWAI_TOKENBANK_KEY=tb_... \
+  ywai setup --agent opencode
 
-**Qué hace:**
-1. Self-update del binario ywai
-2. Re-seed de skills y perfiles
-3. Copia skills extra a los agentes detectados
-4. Reinstala perfiles + `AGENTS.md` curado
-5. Re-enlaza Engram
-6. Re-cablea plugins de OpenCode y CLIs compañeras (ado, trail)
-7. Re-exporta los workflows instalados al host activo
-8. Reinicia el control server **solo** si ya estaba corriendo
+# Agregar un MCP opt-in con URL propia
+ywai mcp add grafana --url https://grafana.interna/mcp
 
-Después, reiniciá OpenCode una vez para que recargue plugins.
-
-### `ywai doctor`
-
-Chequeo de solo lectura. No escribe nada.
-
-```bash
+# Ver qué haría una limpieza de una versión vieja
 ywai doctor
 ```
-
-**Qué verifica:**
-- Binarios del ecosistema
-- `state.json`
-- Engram
-- Espacio en disco
-- Trail en PATH
-
-### `ywai serve` / `ywai stop` / `ywai ui`
-
-```bash
-ywai serve               # Iniciar (bloquea la terminal)
-ywai serve -b            # Iniciar en fondo
-ywai serve -p 8080       # Otro puerto (default 5768)
-ywai stop                # Detener el servidor de fondo
-ywai ui                  # Abrir http://localhost:5768 en el navegador
-```
-
-### `ywai eval`
-
-Mide el uso real leyendo la SQLite local de OpenCode (`~/.local/share/opencode/opencode.db`). Mismos datos que la pestaña Evals de la UI.
-
-```bash
-ywai eval run                    # Ranking de agentes/skills/modelos
-ywai eval run --days 7           # Ventana de 7 días
-ywai eval sessions --project <id> --json
-```
-
-### `ywai env`
-
-Cada ambiente es un opencode2 aislado: config, DB, servicio y auth propios bajo `~/.ywai/profiles/<nombre>/`. La instalación global no se toca.
-
-```bash
-ywai env list
-ywai env init                    # Crea dev, qa, personal de cero
-ywai env create qa --preset qa
-ywai dev "run the tests"         # Atajo = ywai env start dev + prompt
-```
-
-## Flags comunes
-
-| Flag | Descripción | Ejemplo |
-|---|---|---|
-| `--agent, -a` | Agente específico | `ywai install --agent opencode` |
-| `--dry-run` | Vista previa | `ywai install --dry-run` |
-| `--beta` | Canal prerelease (solo update) | `ywai update --beta` |
-
-<Aside type="tip">
-Siempre corre `ywai doctor` después de instalar o actualizar.
-</Aside>

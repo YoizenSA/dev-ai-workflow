@@ -3,7 +3,7 @@ title: ywai
 description: Un comando para configurar tu entorno de desarrollo con AI
 template: splash
 hero:
-  tagline: Agentes especializados, skills preinstalados, y flujos de trabajo que funcionan. Un solo comando.
+  tagline: TokenBank, MCPs, skills y tu agente listo para trabajar. Un solo comando.
   actions:
     - text: Empezar
       link: /dev-ai-workflow/getting-started
@@ -17,29 +17,28 @@ hero:
 
 import { Badge, Card, CardGrid } from '@astrojs/starlight/components';
 
-<Badge text="26 agentes" variant="tip" /> <Badge text="30 skills" variant="tip" /> <Badge text="5 workflows" variant="tip" /> <Badge text="OpenCode 2" variant="note" />
+<Badge text="TokenBank" variant="tip" /> <Badge text="39 skills" variant="tip" /> <Badge text="OpenCode 2 + Claude Code" variant="note" />
 
 ## Cómo encaja
 
 ```mermaid
 flowchart LR
-    A[ywai install] --> B[Agentes + Skills]
-    A --> C[Engram + Trail]
-    B --> D[Tu agente AI]
-    C --> D
-    D --> E[Objetivo]
-    E --> F[Orchestrator]
-    F --> G[Especialistas]
-    G --> H[Evals + Retro]
-    H --> E
+    A[ywai setup + key] --> B[TokenBank provider]
+    A --> C[engram + trail + context7]
+    A --> D[Skills + reviewer]
+    B --> E[Tu agente AI]
+    C --> E
+    D --> E
+    E --> F[Objetivo]
 ```
 
 ## Qué hace ywai
 
-Configura tu agente AI (opencode, Claude Code, Cursor, etc.) con **agentes especializados** y **skills** que saben cómo usar tu stack tecnológico.
+Configura OpenCode 2 y Claude Code con el provider de TokenBank, instala los
+MCPs default, copia los skills extra y deja el agente listo para trabajar.
 
 ```
-ywai install → agentes + skills + Engram + Trail → listo para usar
+ywai setup → TokenBank + MCPs + skills + reviewer → listo para usar
 ```
 
 ## Quick path
@@ -48,60 +47,54 @@ ywai install → agentes + skills + Engram + Trail → listo para usar
 # 1. Instalar
 curl -fsSL https://github.com/Yoizen/dev-ai-workflow/releases/latest/download/install.sh | bash
 
-# 2. Configurar
-ywai install
+# 2. Setup (pega tu key de TokenBank)
+ywai setup
 
 # 3. Verificar
 ywai doctor
 
 # 4. Usar
-@dev Implementa el endpoint de login
+opencode2
 ```
-
-## Elegí tu camino
-
-| Si querés… | Usá | Ver |
-|---|---|---|
-| Escribir código o arreglar un bug | `@dev` | [Dev →](/dev-ai-workflow/agents/dev) |
-| Planificar antes de picar | `@planning` o `/planning` | [Planning →](/dev-ai-workflow/agents/planning) |
-| Entregar una feature completa | `/ship` | [Commands →](/dev-ai-workflow/workflows/commands) |
-| Testear con estrategia | `/qa-exploratory` | [QA Exploratory →](/dev-ai-workflow/agents/qa-exploratory) |
-| Infra, pipelines, deploys | `@devops` o ambiente `devops` | [DevOps →](/dev-ai-workflow/agents/devops) |
-| Responder una pregunta del repo | `@ask` + `@finder` | [Ask →](/dev-ai-workflow/agents/ask) |
-| Detectar fricción repetida | `/workflow-retro` | [Retro →](/dev-ai-workflow/guides/retro) |
 
 ## Qué obtenés
 
 <CardGrid stagger>
-  <Card title="19 perfiles de agente" icon="users">
-    11 core + workflow personas (scenario-runner, planners, QA exploratorio). Cada uno con trigger, routing y límites.
+  <Card title="TokenBank en un paso" icon="key">
+    URL + key → provider en opencode.json, pi y omp; opcionalmente también
+    Claude Code (con restauración del env anterior).
 
-    [Ver agentes →](/dev-ai-workflow/agents)
+    [Ver CLI →](/dev-ai-workflow/cli)
   </Card>
-  <Card title="30 skills extra" icon="puzzle">
-    Angular, yz-ui, TDD, Playwright, ADO, Docker, grilling, ADRs y más, sobre el catálogo base de gentle-ai.
+  <Card title="39 skills extra" icon="puzzle">
+    Angular, yz-ui, TDD, Playwright, ADO, Docker, grilling, ADRs y más,
+    en una copia canológica `~/.agents/skills`.
 
     [Ver skills →](/dev-ai-workflow/skills)
   </Card>
-  <Card title="5 workflows semilla" icon="rocket">
-    `/ship`, `/planning`, `/patrol`, `/qa-exploratory` y `/scenario-verification`, más Studio visual para los tuyos.
+  <Card title="MCPs que importan" icon="plug">
+    Defaults `engram` (memoria), `trail` (grafo del repo) y `context7`
+    (docs). Opt-ins: grafana, jam, chrome-devtools.
 
-    [Ver workflows →](/dev-ai-workflow/workflows)
+    [Ver MCP →](/dev-ai-workflow/mcp)
   </Card>
-  <Card title="Ambientes aislados" icon="laptop">
-    `dev`, `qa`, `devops`, `code-review` y más: cada uno con su config, DB y modelo. Lo global no se toca.
+  <Card title="reviewer opcional" icon="users">
+    El único perfil de agente que ywai escribe: revisión con veredicto
+    tipado. Nunca default, nunca forzado.
 
-    [Ver environments →](/dev-ai-workflow/environments)
+    [Ver agentes →](/dev-ai-workflow/agents)
   </Card>
-  <Card title="Evals con datos reales" icon="chart">
-    Session Analytics sobre tus sesiones y benchmarks por modelo con compuertas para CI.
+  <Card title="UI mínima" icon="terminal">
+    `ywai ui`: key de TokenBank, selección de MCPs y lista de skills en el
+    navegador, sin servidor permanente.
 
-    [Ver evals →](/dev-ai-workflow/evals)
+    [Ver configuración →](/dev-ai-workflow/configuration)
   </Card>
-  <Card title="25 comandos CLI" icon="terminal">
-    `install`, `update`, `doctor`, `env`, `eval`, `mcp`, `session`, `advisor`, `tokenbank` y el panel web.
+  <Card title="Update sin sorpresas" icon="refresh">
+    `ywai update` limpia restos de versiones viejas y re-aplica el estado
+    gestionado desde tu config.
 
-    [Ver comandos →](/dev-ai-workflow/cli)
+    [Ver doctor →](/dev-ai-workflow/cli)
   </Card>
 </CardGrid>
 
@@ -109,22 +102,21 @@ ywai doctor
 
 | Sin ywai | Con ywai |
 |---|---|
-| Agente genérico para todo | Especialistas por tarea |
-| Configurar skills manualmente | `ywai install` y todo queda listo |
-| Buscar skills para cada framework | Decenas de skills preinstaladas |
+| Configurar providers, MCPs y skills a mano | `ywai setup` y todo queda listo |
+| MCPs repartidos en varios archivos | Una selección en `~/.ywai/config.yaml` |
 | Mantener configuraciones por separado | Un solo comando para actualizar todo |
 
 ## Siguiente paso
 
 <CardGrid stagger>
   <Card title="Primeros pasos" icon="star">
-    Instalación, primera tarea, y conceptos clave.
+    Instalación, setup y verificación.
 
     [Empezar →](/dev-ai-workflow/getting-started)
   </Card>
-  <Card title="Guías prácticas" icon="pencil">
-    Features, bugs, reviews, testing, CI/CD y retro de workflow.
+  <Card title="Configuración" icon="pencil">
+    El único archivo: `~/.ywai/config.yaml`.
 
-    [Ver guías →](/dev-ai-workflow/guides)
+    [Ver →](/dev-ai-workflow/configuration)
   </Card>
 </CardGrid>

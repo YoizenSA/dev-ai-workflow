@@ -1,13 +1,11 @@
 ---
 title: Primeros pasos
-description: Instala ywai y empezá a usar agentes especializados en minutos
+description: Instalá ywai y dejá tu entorno listo con una key de TokenBank
 ---
 
-import { Steps, Card, Aside } from '@astrojs/starlight/components';
+import { Steps, Aside } from '@astrojs/starlight/components';
 
 # Primeros pasos
-
-## Quick path
 
 <Steps>
 
@@ -16,67 +14,61 @@ import { Steps, Card, Aside } from '@astrojs/starlight/components';
    curl -fsSL https://github.com/Yoizen/dev-ai-workflow/releases/latest/download/install.sh | bash
    ```
 
-2. **Configurar tu agente**
+2. **Setup**
    ```bash
-   ywai install
+   ywai setup
    ```
+   Pega la URL de TokenBank (default `https://tokenbank.local.ysocial.net`) y
+   la API key. El setup se encarga del resto.
 
-3. **Verificar**
+3. **Opt-ins (opcional)**
+   El setup pregunta si querés los MCPs opt-in (Grafana, Jam,
+   Chrome DevTools) y si querés usar TokenBank también para Claude Code
+   (reemplaza tu login de Claude; el anterior se restaura al desactivarlo).
+
+4. **Verificar**
    ```bash
    ywai doctor
    ```
 
-4. **Abrir OpenCode 2 (`opencode2`) y usar**
+5. **Abrir tu agente** (`opencode2` o `claude`) y usar:
    ```
    /learn-ywai
-   ```
-   o pedir trabajo directo:
-   ```
-   @dev Hola, ¿qué podés hacer?
    ```
 
 </Steps>
 
 <Aside type="tip">
-ywai detecta el host (OpenCode 2 = `opencode2`, Claude Code, Cursor, etc.) y adapta automáticamente el formato de MCPs, permisos y plugins. El soporte de OpenCode v1 fue retirado.
+ywai detecta el host (OpenCode 2 = `opencode2`, Claude Code, pi, omp) y adapta
+automáticamente el formato de MCPs, permisos y plugins. El soporte de OpenCode
+v1 fue retirado.
 </Aside>
 
-## Tu primera tarea
+## Qué instala el setup
 
-| Qué pedir | Agente | Ejemplo |
-|---|---|---|
-| Pregunta simple | `@ask` | `@ask ¿Cómo funciona JWT?` |
-| Código nuevo | `@dev` | `@dev Crea un endpoint GET /api/health` |
-| Tests | `@qa` | `@qa Escribe tests para UserService` |
-| Feature completa | Orchestrator | `Implementa auth con JWT` |
-
-## Conceptos clave
-
-| Concepto | Qué es | Ver más |
-|---|---|---|
-| **Agentes** | Especialistas que trabajan como equipo | [Agentes →](/dev-ai-workflow/agents) |
-| **Skills** | Guías de tecnologías (React, Tailwind, etc.) | [Skills →](/dev-ai-workflow/skills) |
-| **Trail** | Grafo del repo: símbolos, callers, spans. Los agentes lo usan antes de grep | [Finder →](/dev-ai-workflow/agents/finder) |
-| **Engram** | Memoria persistente entre sesiones | [Memories →](/dev-ai-workflow/memories) |
-| **Commands** | Slash commands para flujos completos | [Commands →](/dev-ai-workflow/workflows/commands) |
-| **Environments** | Ambientes opencode2 aislados por rol | [Environments →](/dev-ai-workflow/environments) |
-| **Evals** | Uso real y benchmarks por modelo | [Evals →](/dev-ai-workflow/evals) |
-| **Panel de control** | Workflows, Evals, Settings y más en el navegador | [Panel →](/dev-ai-workflow/panel) |
+| Componente | Qué hace |
+|---|---|
+| **TokenBank** | Provider en opencode.json, pi y omp; opcionalmente Claude Code |
+| **engram** | Memoria persistente entre sesiones (MCP) |
+| **trail** | Grafo del repo: símbolos, callers, spans (MCP + CLI) |
+| **context7** | Docs actualizadas de librerías (MCP) |
+| **Skills** | Skills extra de ywai en `~/.agents/skills` |
+| **reviewer** | Perfil de agente opcional para code review |
+| **ado + trail** | CLIs complementarios (no fatales si fallan) |
 
 ## Comandos esenciales
 
 | Comando | Qué hace |
 |---|---|
-| `ywai install` | Ecosistema, Engram, skills, perfiles, plugins/Trail |
-| `ywai update` | Binario + re-aplica el entorno gestionado |
-| `ywai doctor` | Diagnóstico de solo lectura (Engram, Trail, state) |
+| `ywai setup` | Setup completo (alias oculto: `ywai install`) |
+| `ywai update` | Binario nuevo + re-aplica el entorno gestionado |
+| `ywai doctor` | Diagnóstico de solo lectura; `--fix` limpia y re-aplica |
 | `ywai skills` | Lista los skills disponibles |
-| `ywai ui` | Abre el panel de control en el navegador |
+| `ywai mcp list` | MCPs: selección, tier, estado |
+| `ywai ui` | UI mínima en el navegador (key, MCPs, skills) |
 
 ## Siguiente paso
 
-<Card title="Guías prácticas" icon="star">
-Flujos de trabajo reales: implementar features, arreglar bugs, hacer code review.
-
-[Ver guías →](/dev-ai-workflow/guides)
-</Card>
+Editá `~/.ywai/config.yaml` (o usá `ywai ui`) para cambiar la key, la
+selección de MCPs o el modelo de visión. Ver
+[Configuración →](/dev-ai-workflow/configuration).

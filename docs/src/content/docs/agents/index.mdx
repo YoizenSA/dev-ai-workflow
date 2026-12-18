@@ -1,72 +1,34 @@
 ---
 title: Agentes
-description: El equipo de agentes especializados de ywai
+description: Qué agentes instala ywai hoy
 ---
 
-import { Card, Aside } from '@astrojs/starlight/components';
+import { Aside } from '@astrojs/starlight/components';
 
 # Agentes
 
-## Quick reference
+ywai ya no trae un equipo de agentes. Un agente principal capaz más las
+capacidades nativas del host (subagentes, skills, MCPs) alcanza; el andamiaje
+de roles, grupos y delegaciones obligatorias fue retirado.
 
-Usá `@nombre-del-agente` en opencode:
-
-```
-@dev Implementa el endpoint de login
-@qa Escribe tests para UserService
-@reviewer Revisa el PR de pagos
-@devops Crea un Dockerfile
-@ask ¿Cómo funciona el middleware actual?
-```
-
-## El equipo
-
-El default de `ywai install` es **core**. El install **borra** de `~/.config/opencode/agents/` lo que no esté en el grupo activo.
-
-### Core (siempre)
+## reviewer (el único perfil que instala ywai)
 
 | Agente | Rol | Para qué |
 |---|---|---|
-| [**orchestrator**](/dev-ai-workflow/agents/orchestrator) | Coordinador | Coordina múltiples agentes para tareas complejas; planifica arquitectura y specs de UI él mismo |
-| [**dev**](/dev-ai-workflow/agents/dev) | Desarrollador | Escribir código, arreglar bugs, refactorizar |
-| [**qa**](/dev-ai-workflow/agents/qa) | QA Engineer | Tests, cobertura, validación |
-| [**reviewer**](/dev-ai-workflow/agents/reviewer) | Revisor | Code review, bugs, seguridad |
-| [**devops**](/dev-ai-workflow/agents/devops) | DevOps | CI/CD, Docker, K8s, despliegues |
-| [**ask**](/dev-ai-workflow/agents/ask) | Investigador | Preguntas, análisis, explicaciones |
-| [**finder**](/dev-ai-workflow/agents/finder) | Explorador | Buscar archivos, entender estructura (también para QA) |
-| [**planning**](/dev-ai-workflow/agents/planning) | Planificador | Investigar y planificar antes de implementar |
-| [**advisor**](/dev-ai-workflow/agents/advisor) | Segundo revisor | Revisa cada turno del agente principal (no se invoca directo) |
+| [**reviewer**](/dev-ai-workflow/agents/reviewer) | Revisor | Code review, bugs, seguridad, veredicto tipado |
 
-Subagent-only (los invoca el orchestrator, llegan con `--all-groups`): [**scenario-runner**](/dev-ai-workflow/agents/scenario-runner) (verificación BDD post-review), `planner-scout` + `planner-draft` (exploración y redacción dentro de `@planning`).
-|---|---|---|
-
-### QA Exploratory (viene con ywai, sin grupo propio)
-
-| Agente | Rol | Para qué |
-|---|---|---|
-| [**exploratory-orchestrator**](/dev-ai-workflow/agents/qa-exploratory) | Coordinador | Coordina el ciclo exploratorio |
-| **feature-summary** | Analista | Resume la feature desde el código |
-| **test-author** | QA | Work item ADO + escenarios Gherkin |
-| **verification-orchestrator** | Coordinador | Corre los escenarios |
-| **qa-feedback** | QA | Archiva el resultado en ADO |
-
-Detalle: [QA Exploratory](/dev-ai-workflow/agents/qa-exploratory). No están en `groups.json`: el install por defecto no los copia, llegan con `ywai install --all-groups`, y el workflow `/qa-exploratory` los usa end-to-end.
-
-## Cuándo usar cada agente
-
-| Necesidad | Agente |
-|---|---|
-| Sola pregunta | `@ask` |
-| Necesitás código | `@dev` |
-| Pantalla o spec visual | Orchestrator (planifica la spec; `@dev` la implementa) |
-| Necesitás tests | `@qa` |
-| Decisión de diseño | Orchestrator (trabajo del hub) |
-| Revisar código | `@reviewer` |
-| Infraestructura | `@devops` |
-| Buscar código | `@finder` |
-| Planificar | `@planning` |
-| Tarea compleja | Orchestrator (automático) |
+`reviewer` es **opcional por diseño**: nunca es el default, nunca se te
+obliga a delegarle nada. Lo invocás a propósito (`@reviewer`) cuando querés
+una revisión con contexto fresco.
 
 <Aside type="tip">
-No necesitás invocar agentes uno por uno. Decile al orchestrator qué necesitás y él distribuye el trabajo.
+Tus agentes propios en `~/.config/opencode/agents/` no se tocan: setup y
+update solo borran archivos que coinciden con templates que ywai instaló.
 </Aside>
+
+## Skills y MCPs
+
+Las capacidades antes repartidas entre agentes vienen de los skills
+([Skills →](/dev-ai-workflow/skills)) y de los MCPs
+([MCP →](/dev-ai-workflow/mcp)): memoria (engram), grafo del repo (trail) y
+docs actualizadas (context7) están disponibles para cualquier agente.

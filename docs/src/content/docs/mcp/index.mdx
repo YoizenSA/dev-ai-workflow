@@ -1,41 +1,45 @@
 ---
-title: MCP Store
-description: Catálogo e instalación de servidores MCP desde la UI o el CLI
+title: MCP
+description: "Servidores MCP: defaults, opt-ins y catálogo"
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-# MCP Store
+# MCP
 
-## Qué es
+## Defaults y opt-ins
 
-El catálogo de servidores MCP: ver qué hay, instalar, desinstalar y chequear salud. Dos frentes del mismo estado en `opencode.json` (`mcp.servers.<id>`):
+| Tier | IDs |
+|---|---|
+| **Default** (siempre) | `engram` (memoria), `trail` (grafo del repo), `context7` (docs de librerías) |
+| **Opt-in** (preguntados en setup) | `grafana`, `jam`, `chrome-devtools` (el único browser MCP) |
+| **Catálogo** (vía `mcp add`) | playwright, github, postgres, mysql, brave-search, codemod |
 
-- UI: `ywai ui → http://localhost:5768/mcp-store`
-- CLI: `ywai mcp ...`
+La selección vive en `~/.ywai/config.yaml` (`mcp: [...]`); setup y update la
+respetan y no instalan nada fuera de ella.
 
-## Quick path
-
-```bash
-ywai mcp list              # qué está instalado y on/off
-ywai mcp enable <id>       # prender sin reinstalar
-ywai mcp disable <id>      # apagar (queda `"disabled": true`)
-ywai mcp auth <id>         # OAuth para MCP remotos
-```
+## Comandos
 
 ```bash
-ywai install --mcp         # Microsoft Learn MCP (opencode)
-ywai install --meta-mcp    # Meta Developer Tools MCP (remoto)
+ywai mcp list              # catálogo + selección + estado
+ywai mcp add <id>          # instala y selecciona
+ywai mcp add grafana --url https://grafana.interna/mcp
+ywai mcp add postgres --env DATABASE_URL=postgres://...
+ywai mcp remove <id>       # quita la entrada de todos los configs
+ywai mcp auth <id>         # OAuth (github y otros remotos)
 ```
 
-## Instalar desde la UI
-
-Cada tarjeta muestra categoría, descripción, tools y salud (latencia o error con acción sugerida). Instalar pide lo que el servidor necesita: URL (si vive en tu red) o credenciales (`requiredEnv`). El progreso pasa por `pending → installing → probing → done`, y al terminar lista cuántos tools expuso. Desinstalar quita la entrada sin tocar el resto.
+Grafana vive en tu red, así que ywai no escribe una URL por vos: instalado sin
+`--url` queda `disabled: true` para completarla después desde `ywai ui`.
 
 ## Formato v2
 
-OpenCode 2 anida los servers en `mcp.servers` y apaga con `"disabled": true` (`enabled` se ignora). Detalle en [Configuración](/dev-ai-workflow/configuration). La pestaña **MCP** de [Settings](/dev-ai-workflow/settings) gestiona los ya conectados (endpoints on/off).
+OpenCode 2 anida los servers en `mcp.servers` y apaga con `"disabled": true`.
+Claude Code lee user-scope de `~/.claude.json` (`mcpServers`); ywai nunca
+escribe MCPs en `settings.json`.
 
 <Aside type="tip">
-Después de instalar o actualizar, reiniciá OpenCode una vez para que recargue plugins y MCPs.
+Después de instalar o actualizar, reiniciá OpenCode una vez para que recargue
+plugins y MCPs. `ywai setup`/`ywai update` ya detienen los servidores
+headless por vos.
 </Aside>
