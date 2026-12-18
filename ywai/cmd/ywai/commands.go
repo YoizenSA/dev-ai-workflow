@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -100,25 +102,15 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 		return err
 	}
 
+	// Snapshot so any prompt that changes cfg is persisted.
+	before := *cfg
+	before.MCP = slices.Clone(cfg.MCP)
+
 	// ── TokenBank credentials ─────────────────────────────────────────────
-	url := strings.TrimSpace(urlFlag)
-	key := strings.TrimSpace(keyFlag)
-	if url == "" {
-		url = strings.TrimSpace(os.Getenv("YWAI_TOKENBANK_URL"))
-	}
-	if key == "" {
-		key = strings.TrimSpace(os.Getenv("YWAI_TOKENBANK_KEY"))
-	}
-	if url == "" && cfg.TokenBankURL != "" {
-		url = cfg.TokenBankURL
-	}
-	if key == "" && cfg.TokenBankAPIKey != "" {
-		key = cfg.TokenBankAPIKey
-	}
+	url, key := resolveTokenBank(urlFlag, keyFlag, cfg)
 	if url == "" && key == "" && interactive {
 		url = promptDefault("TokenBank URL", DefaultTokenBankURL)
-		key = promptHidden("TokenBank API key")
-		key = strings.TrimSpace(key)
+		key = strings.TrimSpace(promptHidden("TokenBank API key"))
 	}
 	haveTokenBank := url != "" && key != ""
 	if !haveTokenBank {
@@ -127,11 +119,9 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 
 	// ── MCP opt-ins (Q5) ──────────────────────────────────────────────────
 	if interactive && cfg.MCP == nil {
-		for _, id := range config.OptInMCPs {
-			if promptYesNo(fmt.Sprintf("Install the %s MCP?", mcpDisplayName(id)), false) {
-				cfg.MCP = append(cfg.MCP, id)
-			}
-		}
+		promptOptInMCPs(cfg, func(id string) bool {
+			return promptYesNo(fmt.Sprintf("Install the %s MCP?", mcpDisplayName(id)), false)
+		})
 	}
 
 	// ── Claude Code opt-in (Q4) ───────────────────────────────────────────
@@ -152,18 +142,15 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 
 	// ── persist what changed ──────────────────────────────────────────────
 	if !dryRun {
-		changed := false
-		if haveTokenBank && (cfg.TokenBankURL != url || cfg.TokenBankAPIKey != key) {
+		if haveTokenBank {
 			cfg.TokenBankURL = url
 			cfg.TokenBankAPIKey = key
-			changed = true
 		}
 		if cfg.MCP == nil && !interactive {
 			// Persist the defaults so `mcp remove` sticks without a prompt.
-			cfg.MCP = config.DefaultMCPs
-			changed = true
+			cfg.MCP = slices.Clone(config.DefaultMCPs)
 		}
-		if changed {
+		if !reflect.DeepEqual(before, *cfg) {
 			if err := config.SaveConfig(cfg); err != nil {
 				return fmt.Errorf("saving config: %w", err)
 			}
@@ -183,6 +170,54 @@ func runSetup(cmd *cobra.Command, mode applyMode) error {
 		os.Exit(code)
 	}
 	return nil
+}
+
+// resolveTokenBank picks the TokenBank URL and key from flags, then the
+// environment, then the stored config. A key with no URL anywhere gets
+// DefaultTokenBankURL.
+func resolveTokenBank(urlFlag, keyFlag string, cfg *config.UserConfig) (url, key string) {
+	url = strings.TrimSpace(urlFlag)
+	key = strings.TrimSpace(keyFlag)
+	if url == "" {
+		url = strings.TrimSpace(os.Getenv("YWAI_TOKENBANK_URL"))
+	}
+	if key == "" {
+		key = strings.TrimSpace(os.Getenv("YWAI_TOKENBANK_KEY"))
+	}
+	if url == "" {
+		url = cfg.TokenBankURL
+	}
+	if key == "" {
+		key = cfg.TokenBankAPIKey
+	}
+	if url == "" && key != "" {
+		url = DefaultTokenBankURL
+	}
+	return url, key
+}
+
+// promptOptInMCPs asks for each opt-in MCP. The selection starts from the
+// effective set, so an opt-in adds to the defaults instead of replacing them.
+func promptOptInMCPs(cfg *config.UserConfig, ask func(id string) bool) {
+	list := cfg.EffectiveMCP()
+	for _, id := range config.OptInMCPs {
+		if !slices.Contains(list, id) && ask(id) {
+			list = append(list, id)
+		}
+	}
+	if cfg.MCP != nil || !slices.Equal(list, config.DefaultMCPs) {
+		cfg.MCP = list
+	}
+}
+
+// mcpSelected reports whether id is in the effective MCP selection. engram
+// and trail are wired by their own installers, which must honor it too.
+func mcpSelected(id string) bool {
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		return true
+	}
+	return slices.Contains(cfg.EffectiveMCP(), id)
 }
 
 // agentFlagOf returns the --agent value the command carries ("" when unset).

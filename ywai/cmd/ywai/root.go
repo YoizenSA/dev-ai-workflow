@@ -177,6 +177,9 @@ func installEcosystem(agents []agent.Agent, dryRun bool, opts gentlai.InstallOpt
 }
 
 func engramMCPHostNames(agents []agent.Agent) []string {
+	if !mcpSelected("engram") {
+		return nil
+	}
 	var hosts []string
 	for _, a := range agents {
 		switch a.Name {
@@ -647,11 +650,13 @@ func installPluginsForAgents(agents []agent.Agent, dryRun bool, ponytail bool, t
 		// Wire the trail MCP server into the agent config natively
 		// (`trail mcp` entry written by ywai, not `trail init`), so no
 		// instruction files are rewritten unexpectedly.
-		fmt.Println("  Wiring Trail MCP into agent configs...")
-		if err := plugins.WireTrailMCP(); err != nil {
-			fmt.Printf("  Warning: %v\n", err)
-		} else {
-			fmt.Println("  ✓ trail MCP wired")
+		if mcpSelected("trail") {
+			fmt.Println("  Wiring Trail MCP into agent configs...")
+			if err := plugins.WireTrailMCP(); err != nil {
+				fmt.Printf("  Warning: %v\n", err)
+			} else {
+				fmt.Println("  ✓ trail MCP wired")
+			}
 		}
 
 		// Learnings go to Engram: drop trail's Stop nudge (re-added by
