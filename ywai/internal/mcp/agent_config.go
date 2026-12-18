@@ -70,14 +70,18 @@ func topLevelKey(target string) (string, error) {
 func BuildEntryShape(target string, entry CatalogEntry, creds map[string]string) map[string]any {
 	shape := map[string]any{}
 	if entry.Type == "remote" {
-		if target == "opencode" {
+		switch target {
+		case "opencode":
 			shape["type"] = "remote"
-		}
-		shape["url"] = entry.URL
-		if target != "opencode" {
-			// v2 has no "enabled" (absent = enabled); pi/omp still read it.
+		case "claude-code":
+			// Claude Code tags URL servers with their transport and has no
+			// "enabled" key.
+			shape["type"] = "http"
+		default:
+			// pi/omp read "enabled"; OpenCode v2 has none (absent = enabled).
 			shape["enabled"] = true
 		}
+		shape["url"] = entry.URL
 		return shape
 	}
 	if target == "opencode" {

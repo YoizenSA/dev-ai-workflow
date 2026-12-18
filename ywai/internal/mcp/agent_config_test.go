@@ -29,7 +29,7 @@ package mcp
 //
 //	claude-code  → ~/.claude.json                       top-level "mcpServers"
 //	              local:  {command:"exe", args:[..], env:{}, enabled:true}
-//	              remote: {url:"..", enabled:true}
+//	              remote: {type:"http", url:".."}
 //
 // Assumptions baked into the tests:
 //
@@ -476,7 +476,7 @@ func TestBuildEntryShape_Claude_Local(t *testing.T) {
 }
 
 // TestBuildEntryShape_Claude_Remote pins the claude-code remote shape.
-// Remotes have only url and enabled — no command, no args, no env.
+// Remotes are {type:"http", url} — no enabled, command, args or env.
 func TestBuildEntryShape_Claude_Remote(t *testing.T) {
 	context7, ok := CatalogByID("context7")
 	if !ok {
@@ -489,9 +489,13 @@ func TestBuildEntryShape_Claude_Remote(t *testing.T) {
 		t.Errorf("claude context7 shape url = %v (%T), want \"https://mcp.context7.com/mcp\"",
 			got["url"], got["url"])
 	}
-	if v, ok := got["enabled"].(bool); !ok || !v {
-		t.Errorf("claude context7 shape enabled = %v (%T), want true",
-			got["enabled"], got["enabled"])
+	// Claude Code needs the transport tag on a URL server and has no
+	// "enabled" key in its mcpServers schema.
+	if got["type"] != "http" {
+		t.Errorf("claude context7 shape type = %v, want \"http\"", got["type"])
+	}
+	if shapeHasKey(got, "enabled") {
+		t.Errorf("claude context7 shape has enabled = %v, want absent", got["enabled"])
 	}
 	if shapeHasKey(got, "command") {
 		t.Errorf("claude context7 shape has command = %v, want absent (remote has no command)",
