@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -99,15 +100,23 @@ func commandDirs(home string) []string {
 	}
 }
 
-// cleanRetiredRoleAgents removes role agents ywai used to ship (Q7). A file is
-// removed only when its basename is a retired agent AND its normalized prompt
-// body matches the retired template. reviewer and user-edited files stay.
+// cleanRetiredRoleAgents removes role agents ywai used to ship (Q7).
+//
+// In every host a file goes when its basename is a retired agent and its
+// normalized prompt body matches the retired template. In the hosts that keep
+// agents in a generated format (Claude Code, pi, omp) an older ywai install
+// no longer matches the current template, so a file also goes when its name
+// is one ywai shipped and its frontmatter is the one ywai's installers write
+// (isYwaiGeneratedAgent). OpenCode agent files use the same markdown a user
+// writes, so there only the template match applies. reviewer always stays.
 func (c *collector) cleanRetiredRoleAgents(home string) {
 	templates := retiredAgentTemplates()
+	opencodeAgents := filepath.Join(home, ".config", "opencode", "agents")
 	for _, dir := range agentDirs(home) {
 		if _, err := os.Stat(dir); err != nil {
 			continue
 		}
+		generatedProof := filepath.Clean(dir) != filepath.Clean(opencodeAgents)
 		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d == nil || d.IsDir() {
 				return nil
@@ -115,17 +124,18 @@ func (c *collector) cleanRetiredRoleAgents(home string) {
 			if !strings.HasSuffix(d.Name(), ".md") {
 				return nil
 			}
-			base := strings.TrimSuffix(d.Name(), ".md")
-			tpl, ok := templates[base]
-			if !ok {
-				return nil
-			}
 			data, rerr := os.ReadFile(path)
 			if rerr != nil {
 				return nil
 			}
-			if normalizeAgentBody(string(data)) == tpl {
+			base := strings.TrimSuffix(d.Name(), ".md")
+			tpl, ok := templates[base]
+			if ok && normalizeAgentBody(string(data)) == tpl {
 				c.removePath(path, "retired ywai agent")
+				return nil
+			}
+			if generatedProof && isYwaiGeneratedAgent(string(data), base) {
+				c.removePath(path, "ywai-generated agent")
 			}
 			return nil
 		})
@@ -144,6 +154,176 @@ func (c *collector) cleanRetiredRoleAgents(home string) {
 		c.removePath(filepath.Join(dir, ".ywai-groups.json"), "legacy agent group sidecar")
 		c.removePath(filepath.Join(dir, "delegations.json"), "legacy delegation sidecar")
 	}
+}
+
+// --- generated agent files (Claude Code, pi, omp) -----------------------------
+
+// legacyYwaiAgentNames are role agents ywai shipped in earlier releases that
+// are not in the retired template set. Taken from the repository history:
+// every directory that ever held an AGENT.md.
+var legacyYwaiAgentNames = map[string]bool{
+	"architect":                   true,
+	"designer":                    true,
+	"memory":                      true,
+	"infra-docs":                  true,
+	"infra-docsv2":                true,
+	"migration-orchestrator":      true,
+	"migration-planner":           true,
+	"migration-scope":             true,
+	"migration-validator":         true,
+	"migration-validator-focused": true,
+	"qa-analyst":                  true,
+	"qa-ask":                      true,
+	"qa-dev":                      true,
+	"qa-finder":                   true,
+	"qa-orchestrator":             true,
+	"qa-reviewer":                 true,
+}
+
+// ywaiWorkflowSeeds are the workflows ywai ever bundled. Each exported a
+// `<seed>-orchestrator` agent, one `<seed>-<node>` agent per sub-agent node
+// and a `/<seed>` command, into every host.
+var ywaiWorkflowSeeds = []string{
+	"feature-delivery", "goal", "ship", "patrol", "planning",
+	"qa-automation", "qa-exploratory", "scenario-verification", "social-refactor",
+}
+
+// isYwaiAgentName reports whether an agent file name is one ywai shipped:
+// a current retired template, a legacy role, or a workflow export.
+func isYwaiAgentName(base string) bool {
+	if base == "" || base == "reviewer" {
+		// reviewer is the one profile ywai still ships.
+		return false
+	}
+	if _, ok := retiredAgentTemplates()[base]; ok {
+		return true
+	}
+	if legacyYwaiAgentNames[base] {
+		return true
+	}
+	for _, seed := range ywaiWorkflowSeeds {
+		if strings.HasPrefix(base, seed+"-") {
+			return true
+		}
+	}
+	return false
+}
+
+var ywaiToolTokenRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*\*?$`)
+
+// ywaiToolList reports whether a `tools:` scalar holds only the tool ids
+// ywai's installers and exporter write: host tool names (Read, web_search)
+// and opencode-style ids with an optional `_*` wildcard (trail_*,
+// context7_*). Claude-native plugin tools (mcp__plugin_...) carry a double
+// underscore ywai never wrote, and a YAML list leaves the scalar empty; both
+// are rejected.
+func ywaiToolList(value string) bool {
+	if strings.TrimSpace(value) == "" {
+		return false
+	}
+	for _, tok := range strings.Split(value, ",") {
+		tok = strings.TrimSpace(tok)
+		if strings.Contains(tok, "__") || !ywaiToolTokenRe.MatchString(tok) {
+			return false
+		}
+	}
+	return true
+}
+
+// ywaiModelValue reports whether a `model:` value is one ywai wrote
+// (`provider/model`). Claude Code's bare tiers (sonnet, opus, haiku, inherit)
+// and claude-* ids belong to files authored by Claude-native tooling.
+func ywaiModelValue(value string) bool {
+	v := strings.TrimSpace(value)
+	switch v {
+	case "", "sonnet", "opus", "haiku", "inherit":
+		return false
+	}
+	return strings.Contains(v, "/") && !strings.HasPrefix(strings.ToLower(v), "claude")
+}
+
+// isYwaiGeneratedAgent reports whether a markdown agent file was written by
+// ywai: the name is one ywai shipped, and the frontmatter is exactly the
+// shape ywai's installers and workflow exporter produce — name, description,
+// optional mode, a plain `tools:` list of ywai tool ids, and an optional
+// ywai `model:`. Anything else (an extra key, a Claude-native tool, a Claude
+// tier model, a YAML list, no frontmatter) means the file is not provably
+// ywai's, so it stays.
+func isYwaiGeneratedAgent(content, base string) bool {
+	if !isYwaiAgentName(base) {
+		return false
+	}
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return false
+	}
+	end := -1
+	for i := 1; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) == "---" {
+			end = i
+			break
+		}
+	}
+	if end < 0 {
+		return false
+	}
+	hasTools := false
+	sawDescription := false
+	for _, line := range lines[1:end] {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if line[0] == ' ' || line[0] == '\t' {
+			// Continuation of a block scalar (description: >).
+			continue
+		}
+		key, val, ok := strings.Cut(line, ":")
+		if !ok {
+			return false
+		}
+		switch strings.TrimSpace(key) {
+		case "name":
+			v := strings.TrimSpace(val)
+			if v != base && !strings.HasSuffix(v, "/"+base) {
+				return false
+			}
+		case "description":
+			sawDescription = true
+		case "mode":
+		case "tools":
+			hasTools = true
+			if !ywaiToolList(val) {
+				return false
+			}
+		case "model":
+			if !ywaiModelValue(val) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return hasTools && sawDescription
+}
+
+// isYwaiWorkflowCommand reports whether a slash command file is one of ywai's
+// workflow exports: the file is named after a seed workflow and its
+// frontmatter targets that workflow's orchestrator agent.
+func isYwaiWorkflowCommand(content, base string) bool {
+	if !slices.Contains(ywaiWorkflowSeeds, base) {
+		return false
+	}
+	want := "agent: " + base + "-orchestrator"
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(line) == "---" {
+			continue
+		}
+		if strings.TrimSpace(line) == want {
+			return true
+		}
+	}
+	return false
 }
 
 // --- workflow exports --------------------------------------------------------
@@ -167,7 +347,15 @@ type workflowNode struct {
 // cleanWorkflows removes the workflow JSONs under ~/.ywai/workflows and the
 // slash commands + agents each one exported (Q7). patrol.json is ywai-owned and
 // removed with the rest.
+//
+// The JSONs are the index for what a workflow exported. Once they are gone
+// (an earlier sweep already ran, or the user deleted them) the exports other
+// hosts still hold are recognized by content instead: a ywai export command
+// targets its `<seed>-orchestrator` agent, and a ywai export agent carries
+// ywai's generated frontmatter.
 func (c *collector) cleanWorkflows(home string) {
+	defer c.cleanOrphanedWorkflowCommands(home)
+
 	dir := filepath.Join(home, ".ywai", "workflows")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -210,6 +398,31 @@ func (c *collector) cleanWorkflows(home string) {
 			}
 		}
 		c.removePath(path, "retired workflow source")
+	}
+}
+
+// cleanOrphanedWorkflowCommands removes `/<seed>` command files ywai's
+// workflow exporter wrote into any host, recognized by content so it still
+// works after the workflow JSONs are gone.
+func (c *collector) cleanOrphanedWorkflowCommands(home string) {
+	for _, dir := range commandDirs(home) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
+				continue
+			}
+			path := filepath.Join(dir, e.Name())
+			data, rerr := os.ReadFile(path)
+			if rerr != nil {
+				continue
+			}
+			if isYwaiWorkflowCommand(string(data), strings.TrimSuffix(e.Name(), ".md")) {
+				c.removePath(path, "workflow command")
+			}
+		}
 	}
 }
 

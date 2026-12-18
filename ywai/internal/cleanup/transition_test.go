@@ -484,3 +484,119 @@ func TestCleanLegacyConfigJSONOnlyUnknownKeys(t *testing.T) {
 		t.Error("no config.yaml should be created when no known keys migrate")
 	}
 }
+
+// TestCleanRemovesGeneratedAgentsInEveryHost pins the "de todo" rule: in the
+// hosts that keep agent files in a generated format (Claude Code, pi, omp),
+// an agent is ywai's when its name is one ywai shipped AND its frontmatter is
+// the one ywai's installers/exporters write. Files that only share a name
+// with a ywai agent, or that were authored by something else (Claude-native
+// tools, a claude tier model, extra keys, no frontmatter), are never touched.
+func TestCleanRemovesGeneratedAgentsInEveryHost(t *testing.T) {
+	home := t.TempDir()
+	claude := filepath.Join(home, ".claude", "agents")
+	pi := filepath.Join(home, ".pi", "agent", "agents")
+	omp := filepath.Join(home, ".omp", "agent", "agents")
+
+	gone := map[string]string{
+		// Role profiles as InstallClaude wrote them (older prompt + model
+		// line added by the model-profile apply): not a template match.
+		filepath.Join(claude, "core", "dev.md"):          "---\nname: core/dev\ndescription: >\n  Implementation-focused developer agent.\ntools: Read, Edit, Write, Bash, Glob, Grep, LSP, ASTGrep, WebSearch, CodeSearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Dev Agent\n\nold prompt\n",
+		filepath.Join(claude, "core", "orchestrator.md"): "---\nname: core/orchestrator\ndescription: >\n  Technical lead.\ntools: Read,Edit,Write,Glob,Grep,WebSearch,CodeSearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Orchestrator\n\nold prompt\n",
+		// Roles ywai shipped before the retired set.
+		filepath.Join(claude, "core", "architect.md"): "---\nname: core/architect\ndescription: >\n  Architecture and design agent.\ntools: Read, Glob, Grep, LSP, ASTGrep, WebSearch, CodeSearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Architect\n",
+		filepath.Join(claude, "core", "memory.md"):    "---\nname: core/memory\ndescription: >\n  Memory consolidation specialist.\ntools: Read, Glob, Grep, CodeSearch\nmodel: opencode-admin/x\n---\n\n# Memory\n",
+		// An older group layout.
+		filepath.Join(claude, "qa-automation", "qa-dev.md"): "---\nname: qa-automation/qa-dev\ndescription: >\n  QA developer agent.\ntools: Read, Edit, Write, Bash, Glob, Grep, LSP, ASTGrep, WebSearch, CodeSearch\nmodel: opencode-admin/x\n---\n\n# QA Developer Agent\n",
+		// Workflow exports (opencode-style tool ids in a Claude/pi file).
+		filepath.Join(claude, "goal-backend.md"):           "---\nname: goal-backend\ndescription: Backend development of the approved plan.\ntools: bash,trail_*,context7_*,edit,glob,grep,read,skill,write\n---\n\n# Dev Agent\n",
+		filepath.Join(claude, "goal-reviewer.md"):          "---\nname: goal-reviewer\ndescription: Reviews the plan.\ntools: read,glob,grep\n---\n\n# Reviewer\n",
+		filepath.Join(claude, "qa-exploratory-dev-fix.md"): "---\nname: qa-exploratory-dev-fix\ndescription: Fix.\ntools: bash,read,edit\n---\n\nfix\n",
+		// pi / omp installers.
+		filepath.Join(pi, "core", "architect.md"): "---\nname: core/architect\ndescription: >\n  Architecture and design agent.\ntools: read, glob, grep, webfetch, websearch\nmodel: opencode-admin/deepseek-v4.1-flash\n---\n\n# Architect Agent\n",
+		filepath.Join(omp, "qa-dev.md"):           "---\nname: qa-dev\ndescription: >\n  QA developer agent.\ntools: read, edit, write, bash, glob, grep, web_search, task, ask\nmodel: opencode-admin/x\n---\n\n# QA Developer Agent\n",
+		filepath.Join(omp, "architect.md"):        "---\nname: architect\ndescription: >\n  Architecture and design agent.\ntools: read, glob, grep, web_search, task, ask\nmodel: opencode-admin/x\n---\n\n# Architect\n",
+		filepath.Join(omp, "goal-backend.md"):     "---\nname: goal-backend\ndescription: Backend development of the approved plan.\ntools: bash,codegraph_*,context7_*,edit,glob,grep,read,skill,write\n---\n\n# Dev Agent\n",
+	}
+	keep := map[string]string{
+		// reviewer stays (Q1).
+		filepath.Join(claude, "core", "reviewer.md"): "---\nname: core/reviewer\ndescription: >\n  Code review agent.\ntools: Read, Glob, Grep, LSP, ASTGrep, CodeSearch\nmodel: opencode-admin/x\n---\n\n# Reviewer Agent\n",
+		filepath.Join(omp, "reviewer.md"):            "---\nname: reviewer\ndescription: >\n  Code review agent.\ntools: read, bash, glob, grep, task, ask\n---\n\n# Reviewer Agent\n",
+		// Same name, but not ywai's generated frontmatter.
+		filepath.Join(claude, "dev.md"): "---\nname: dev\ndescription: My own dev agent.\ntools: Read, Edit, mcp__plugin_engram_engram__mem_search\nmodel: sonnet\n---\n\nmine\n",
+		filepath.Join(omp, "dev.md"):    "---\nname: dev\ndescription: Mine.\ntools: read, edit\ncolor: blue\n---\n\nmine\n",
+		filepath.Join(pi, "dev.md"):     "# dev\n\nno frontmatter at all\n",
+		// Authored by Claude-native tooling or gentle-ai: names ywai never shipped.
+		filepath.Join(claude, "jd-judge-a.md"):   "---\nname: jd-judge-a\ndescription: >\n  Adversarial code reviewer.\nmodel: sonnet\ntools: Read, Glob, Grep, mcp__plugin_engram_engram__mem_search\n---\n\njudge\n",
+		filepath.Join(claude, "sdd-apply.md"):    "---\nname: sdd-apply\ndescription: >\n  Implement code changes.\nmodel: sonnet\ntools: Read, Edit, Write, Glob, Grep, Bash\n---\n\nsdd\n",
+		filepath.Join(claude, "review-risk.md"):  "---\nname: review-risk\ndescription: R1 Risk reviewer.\nmodel: sonnet\ntools: Read, Grep, Glob\n---\n\n# R1\n",
+		filepath.Join(pi, "gentle-ai-worker.md"): "---\nname: gentle-ai-worker\ndescription: Scoped writer.\ntools: read, grep, find, edit, write\n---\n\nworker\n",
+		filepath.Join(pi, "scenario-critic.md"):  "---\nname: scenario-critic\ndescription: >\n  Adversarial reviewer.\ntools: read,glob,grep\n---\n\ncritic\n",
+	}
+	for p, body := range gone {
+		mustWrite(t, p, body)
+	}
+	for p, body := range keep {
+		mustWrite(t, p, body)
+	}
+
+	actions := Run(Options{Home: home, Repo: t.TempDir(), Apply: true})
+
+	for p := range gone {
+		if exists(p) {
+			t.Errorf("ywai-generated agent should have been removed: %s", p)
+		}
+	}
+	for p, body := range keep {
+		if !exists(p) {
+			t.Errorf("file that is not ywai's was removed: %s", p)
+			continue
+		}
+		if mustRead(t, p) != body {
+			t.Errorf("file that is not ywai's was modified: %s", p)
+		}
+	}
+	_ = actions
+}
+
+// TestCleanRemovesOrphanedWorkflowCommands pins the command half: the
+// workflow JSONs under ~/.ywai are the index for exports, but once they are
+// gone the slash commands other hosts still hold must still be recognizable.
+// A ywai export names its orchestrator agent in the frontmatter.
+func TestCleanRemovesOrphanedWorkflowCommands(t *testing.T) {
+	home := t.TempDir()
+	piCmd := filepath.Join(home, ".pi", "agent", "commands")
+	ompCmd := filepath.Join(home, ".omp", "agent", "commands")
+	claudeCmd := filepath.Join(home, ".claude", "commands")
+
+	gone := map[string]string{
+		filepath.Join(piCmd, "goal.md"):     "---\ndescription: Technical lead orchestrating the feature delivery cycle.\nagent: goal-orchestrator\n---\n\nExecute the **goal** workflow.\n\nArguments: `$ARGUMENTS`\n",
+		filepath.Join(ompCmd, "goal.md"):    "---\ndescription: Technical lead orchestrating the feature delivery cycle.\nagent: goal-orchestrator\n---\n\nExecute the **goal** workflow.\n",
+		filepath.Join(claudeCmd, "ship.md"): "---\ndescription: Lead.\nagent: ship-orchestrator\n---\n\nExecute the **ship** workflow.\n",
+	}
+	keep := map[string]string{
+		filepath.Join(piCmd, "workflow-retro.md"): "---\ndescription: Weekly dev-AI workflow retro\n---\n\nThe user ran `/workflow-retro`.\n",
+		// Same file name as a ywai export, but not one: no ywai orchestrator.
+		filepath.Join(piCmd, "patrol.md"): "---\ndescription: My own patrol command.\n---\n\nmine\n",
+	}
+	for p, body := range gone {
+		mustWrite(t, p, body)
+	}
+	for p, body := range keep {
+		mustWrite(t, p, body)
+	}
+
+	Run(Options{Home: home, Repo: t.TempDir(), Apply: true})
+
+	for p := range gone {
+		if exists(p) {
+			t.Errorf("ywai workflow command should have been removed: %s", p)
+		}
+	}
+	for p, body := range keep {
+		if !exists(p) {
+			t.Errorf("command that is not ywai's was removed: %s", p)
+		} else if mustRead(t, p) != body {
+			t.Errorf("command that is not ywai's was modified: %s", p)
+		}
+	}
+}

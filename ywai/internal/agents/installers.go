@@ -15,7 +15,10 @@ import (
 )
 
 // InstallClaude writes agent .md files to ~/.claude/agents/.
-func InstallClaude(agentsDir string, profiles map[string]AgentProfile) error {
+// When overwrite is false, an existing file is left alone (same as
+// InstallOpenCodeMarkdown); setup and update pass true so the profile they
+// ship is the one on disk.
+func InstallClaude(agentsDir string, profiles map[string]AgentProfile, overwrite bool) error {
 	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
 		return fmt.Errorf("create dir %s: %w", agentsDir, err)
 	}
@@ -24,15 +27,17 @@ func InstallClaude(agentsDir string, profiles map[string]AgentProfile) error {
 	for name, profile := range profiles {
 		targetPath := filepath.Join(agentsDir, name+".md")
 
-		// Ensure parent directory exists for nested agent names (e.g. qa-exploratory/test-author)
+		// Ensure parent directory exists for nested agent names (e.g. core/reviewer)
 		if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
 			fmt.Printf("  Warning: failed to create dir for %s: %v\n", targetPath, err)
 			continue
 		}
 
 		// Skip if already exists
-		if _, err := os.Stat(targetPath); err == nil {
-			continue
+		if !overwrite {
+			if _, err := os.Stat(targetPath); err == nil {
+				continue
+			}
 		}
 
 		// Build Claude-style agent file, deriving tools from the parsed profile.

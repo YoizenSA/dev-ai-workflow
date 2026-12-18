@@ -348,7 +348,11 @@ func installAgentProfiles(agents []agent.Agent, dryRun bool, overwriteAgents boo
 
 		case "claude-code":
 			agentsDir := filepath.Join(home, ".claude", "agents")
-			_ = agentprofiles.InstallClaude(agentsDir, profiles)
+			if err := agentprofiles.InstallClaude(agentsDir, profiles, overwriteAgents); err != nil {
+				fmt.Printf("  [%s] Warning: %v\n", a.Name, err)
+			} else {
+				fmt.Printf("  [%s] Agent profiles installed → %s\n", a.Name, agentsDir)
+			}
 
 		case "pi":
 			agentsDir := filepath.Join(home, ".pi", "agent", "agents")

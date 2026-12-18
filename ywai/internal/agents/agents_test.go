@@ -733,3 +733,44 @@ func TestInstallOpenCodeMarkdownMigratesGroupedToFlat(t *testing.T) {
 		t.Error("empty core/ group dir should be removed")
 	}
 }
+
+// InstallClaude used to skip every existing file, so the one profile ywai
+// ships stayed at whatever old prompt was on disk while pi/omp were refreshed.
+// It now takes the same overwrite flag as the other installers: a first
+// install leaves existing files alone, setup/update refresh them.
+func TestInstallClaudeHonorsOverwrite(t *testing.T) {
+	agentsDir := t.TempDir()
+	profiles := map[string]AgentProfile{
+		"core/reviewer": {Name: "core/reviewer", Description: "Code review agent.", Prompt: "# Reviewer\n\nnew prompt", Mode: "all", Permission: map[string]string{"read": "allow"}},
+	}
+	existing := filepath.Join(agentsDir, "core", "reviewer.md")
+	if err := os.MkdirAll(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, []byte("---\nname: core/reviewer\n---\n\nold prompt\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := InstallClaude(agentsDir, profiles, false); err != nil {
+		t.Fatalf("InstallClaude (first install): %v", err)
+	}
+	if got := mustReadAgent(existing); !strings.Contains(got, "old prompt") {
+		t.Fatalf("first install must leave an existing file alone, got:\n%s", got)
+	}
+
+	if err := InstallClaude(agentsDir, profiles, true); err != nil {
+		t.Fatalf("InstallClaude (refresh): %v", err)
+	}
+	got := mustReadAgent(existing)
+	if !strings.Contains(got, "new prompt") || strings.Contains(got, "old prompt") {
+		t.Fatalf("refresh must replace the file with the current profile, got:\n%s", got)
+	}
+}
+
+func mustReadAgent(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
