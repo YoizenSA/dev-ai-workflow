@@ -99,6 +99,7 @@ func countApplySteps(o applyOpts) int {
 	n++ // tokenbank
 	n++ // plugins + MCP
 	n++ // version file
+	n++ // auto-update schedule
 	if o.RestartOpenCode {
 		n++
 	}
@@ -191,6 +192,12 @@ func applyManaged(o applyOpts) applyResult {
 	installPluginsForAgents(agents, o.Opts.DryRun)
 	if cfg, err := config.LoadConfig(); err == nil {
 		syncTokenBankMCPs(cfg, agents, o.Opts.DryRun)
+	}
+
+	// ── auto-update schedule ──────────────────────────────────────────────
+	steps.next("Scheduling automatic updates")
+	if cfg, err := config.LoadConfig(); err == nil {
+		applyScheduler(cfg, o.Opts.DryRun)
 	}
 
 	// ── version file ──────────────────────────────────────────────────────

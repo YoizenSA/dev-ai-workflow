@@ -57,6 +57,10 @@ config entries, MCP servers ywai installed, and the Claude Code TokenBank env
 		// 4. MCP servers ywai installed.
 		removeYwaiMCPs(dryRun)
 
+		// 4b. Daily auto-update job.
+		off := false
+		applyScheduler(&config.UserConfig{AutoUpdate: &off}, dryRun)
+
 		// 5. Claude Code TokenBank env (restores previous values).
 		restoreClaudeTokenBank(dryRun)
 

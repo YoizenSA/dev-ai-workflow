@@ -46,6 +46,7 @@ func uiHandler(port int) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleUIIndex)
 	mux.HandleFunc("/api/config", handleUIConfig)
+	mux.HandleFunc("/api/auto-update", handleUIAutoUpdate)
 	mux.HandleFunc("/api/mcps", handleUIMCPs)
 	mux.HandleFunc("/api/browse", handleUIBrowse)
 	mux.HandleFunc("/api/skills", handleUISkills)
@@ -207,6 +208,7 @@ dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--well);pa
 <section id="s4">
 <div class="head"><span class="num" aria-hidden="true">4</span><h2>Done</h2><span class="badge" id="b4">Not yet</span></div>
 <p class="why" id="donemsg">Finish the steps above. When every step is green you can close this page and open your AI assistant.</p>
+<label class="check" for="autoupd"><input type="checkbox" id="autoupd"><span>Keep ywai up to date automatically<span class="hint" style="margin:0" id="autoupdmsg">Checks once a day. Open sessions are never interrupted.</span></span></label>
 </section>
 </main>
 
@@ -474,7 +476,16 @@ $('upstream').addEventListener('click', () => busy($('upstream'), 'Checking (can
   for (const s of res) box.append(el('div', {className:'box'}, el('b', {textContent: s.name + ': ' + (label[s.status] || s.status)}), el('code', {textContent: s.error || s.source || ''})));
 }));
 
-loadConfig(); loadModels(); loadMcps(); loadBrowse(); loadSkills();
+async function loadAutoUpdate() {
+  const d = await api('GET', '/api/auto-update'); if (d.error) return;
+  $('autoupd').checked = !!d.enabled;
+  $('autoupdmsg').textContent = d.last_run ? 'Last automatic update: ' + new Date(d.last_run).toLocaleString() + ' — v' + String(d.version).replace(/^v/, '') : 'Checks once a day. Open sessions are never interrupted.';
+}
+$('autoupd').addEventListener('change', async () => {
+  const res = await api('PUT', '/api/auto-update', {enabled: $('autoupd').checked});
+  if (res.error) say($('autoupdmsg'), false, human(res.error), res.error); else loadAutoUpdate();
+});
+loadConfig(); loadModels(); loadMcps(); loadBrowse(); loadSkills(); loadAutoUpdate();
 }
 </script>
 </body>
@@ -994,4 +1005,40 @@ func handleUIDefaultModel(w http.ResponseWriter, r *http.Request) {
 // installed.
 var detectAgentsForUI = func() []agent.Agent {
 	return agent.FilterProfileInstallAgents(agent.Resolve())
+}
+
+// handleUIAutoUpdate reads and toggles the daily auto-update; turning it off
+// removes the scheduled job right away.
+func handleUIAutoUpdate(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		st := loadAutoUpdateState()
+		out := map[string]any{"enabled": cfg.AutoUpdateEnabled()}
+		if !st.LastRun.IsZero() {
+			out["last_run"], out["version"] = st.LastRun, st.Version
+		}
+		writeJSON(w, http.StatusOK, out)
+	case http.MethodPut, http.MethodPost:
+		var body struct {
+			Enabled bool `json:"enabled"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
+			return
+		}
+		cfg.AutoUpdate = &body.Enabled
+		if err := config.SaveConfig(cfg); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		applyScheduler(cfg, false)
+		writeJSON(w, http.StatusOK, map[string]any{"saved": true})
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+	}
 }

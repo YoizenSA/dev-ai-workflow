@@ -254,6 +254,9 @@ skills, agent profiles, TokenBank providers, plugins and MCPs.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		beta, _ := cmd.Flags().GetBool("beta")
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		if auto, _ := cmd.Flags().GetBool("auto"); auto && !dryRun {
+			os.Exit(runAutoUpdate(agentFlagOf(cmd)))
+		}
 
 		fmt.Println("=== ywai update ===")
 		if dryRun {
@@ -1084,6 +1087,8 @@ func init() {
 	updateCmd.Flags().Bool("beta", false, "update to the latest beta (prerelease)")
 	updateCmd.Flags().StringP("agent", "a", "", "re-apply for a specific agent only")
 	updateCmd.Flags().Bool("dry-run", false, "print what would happen without changing anything")
+	updateCmd.Flags().Bool("auto", false, "scheduled unattended update (logs to ~/.ywai/auto-update.log)")
+	_ = updateCmd.Flags().MarkHidden("auto")
 	// ywai installs no OpenCode plugins anymore; the old toggles stay as hidden
 	// no-ops so existing scripts passing them keep working.
 	for _, c := range []*cobra.Command{setupCmd, installCmd, updateCmd} {
