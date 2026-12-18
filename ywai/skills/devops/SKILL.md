@@ -23,7 +23,7 @@ All version management uses a single mechanism: the `{{chartversion}}` placehold
 - **When it's replaced**: The pipeline's `helm-acr-build-and-push` template runs `find ... -exec sed` to replace `{{chartversion}}` in ALL files recursively before packaging
 - **Production version source**: Extracted from the git tag name (`refs/tags/version/*` → `$(Build.SourceBranchName)`)
 - **Dev version source**: Static variable in the dev pipeline (e.g. `appVersion: 0.1.1`)
-- **Rule**: The Umbrella chart version and all Docker image versions **MUST be identical** for the same release. Never hardcode versions — always use `{{chartversion}}`
+- **Rule**: The Umbrella chart version and all Docker image versions must be identical for the same release. Never hardcode versions — always use `{{chartversion}}`
 
 ---
 
@@ -84,7 +84,7 @@ DevOps/Helm/
 
 ## values.yaml Contract
 
-One top-level node per service (key MUST match sub-chart directory name and `appName`). `global` holds shared config.
+One top-level node per service (key must match sub-chart directory name and `appName`). `global` holds shared config.
 
 ### Key Fields (quick reference)
 
@@ -168,7 +168,7 @@ grep '^name:' DevOps/Helm/charts/*/Chart.yaml
 - **ALL resource names** follow `{productName}-{client}-{environment}-{appName}` — never deviate
 - `global.environment` and `global.client` are populated by the CD pipeline from Variable Groups
 - Variable Group name convention: `{appName}-{clientName}-{environment}` — keys use `__` as level separator
-- ConfigMap values resolve from `global.*` — any key in `requiredConfigMapEnv`/`optionalConfigMapEnv` **MUST** exist as `global.{key}`
+- ConfigMap values resolve from `global.*` — any key in `requiredConfigMapEnv`/`optionalConfigMapEnv` must exist as `global.{key}`
 - **ALWAYS** run `helm lint` and `helm template --debug` before committing chart changes
 
 ---
