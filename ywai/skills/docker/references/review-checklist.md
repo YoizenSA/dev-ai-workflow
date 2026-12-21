@@ -57,7 +57,7 @@ Severity guide: **Critical** = secret in repo/layer, root at runtime. **High** =
 ## Escape snippet (anti-injection in an entrypoint)
 
 ```sh
-js_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g'; }
+js_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g' | awk 'NR>1{printf "\\n"} {printf "%s", $0}'; }
 VAL_ESC="$(js_escape "${SOME_ENV:-}")"     # inject "$VAL_ESC" inside the JS string
 case "$UPSTREAM" in *[!A-Za-z0-9.:_-]*) echo "invalid value" >&2; exit 1 ;; esac
 ```

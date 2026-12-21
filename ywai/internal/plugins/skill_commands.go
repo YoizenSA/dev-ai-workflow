@@ -53,3 +53,13 @@ func skillCommandsPath(skill string) (string, error) {
 	}
 	return "", fmt.Errorf("%s command markdown not found", skill)
 }
+
+func installCommandMarkdown(src, destDir, name string) error {
+	if err := os.MkdirAll(destDir, 0o755); err != nil {
+		return fmt.Errorf("create commands dir %s: %w", destDir, err)
+	}
+	if err := copyFile(src, filepath.Join(destDir, name)); err != nil {
+		return fmt.Errorf("copy %s: %w", name, err)
+	}
+	return nil
+}

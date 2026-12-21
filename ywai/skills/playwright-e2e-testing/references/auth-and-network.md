@@ -10,9 +10,10 @@ const authFile = 'playwright/.auth/user.json';
 
 setup('authenticate', async ({ page }) => {
   await page.goto('/login');
-  await page.fill('[name="username"]', 'testuser');
-  await page.fill('[name="password"]', 'password123');
-  await page.click('button[type="submit"]');
+  // Credentials come from the environment, never from the repo
+  await page.getByLabel('Username').fill(process.env.E2E_USER!);
+  await page.getByLabel('Password').fill(process.env.E2E_PASSWORD!);
+  await page.getByRole('button', { name: 'Sign in' }).click();
 
   await page.waitForURL('/dashboard');
 
@@ -175,7 +176,7 @@ test('intercept and modify requests', async ({ page }) => {
 test('wait for API response', async ({ page }) => {
   // Wait for specific request
   const responsePromise = page.waitForResponse('**/api/users');
-  await page.click('button#load-users');
+  await page.getByRole('button', { name: 'Load users' }).click();
   const response = await responsePromise;
 
   expect(response.status()).toBe(200);

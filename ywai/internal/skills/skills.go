@@ -18,10 +18,6 @@ var errSkillChanged = errors.New("skill source differs")
 
 const extraSkillMarkerFile = ".ywai-extra"
 
-// learnYwaiSkillName is the skill that carries the official docs tour; when it
-// is copied into an agent, the docs MDX bundle goes with it.
-const learnYwaiSkillName = "learn-ywai"
-
 func CopyTo(agentSkillsDir string) error {
 	return copyFiltered(agentSkillsDir, nil)
 }
@@ -83,12 +79,6 @@ func copyFiltered(agentSkillsDir string, filter []string) error {
 		if err := copyDir(src, dst); err != nil {
 			fmt.Printf("  Warning: failed to copy skill %s: %v\n", name, err)
 			continue
-		}
-
-		if name == learnYwaiSkillName {
-			if err := bundleLearnYwaiDocs(dst); err != nil {
-				fmt.Printf("  Warning: failed to bundle learn-ywai docs: %v\n", err)
-			}
 		}
 
 		copied++
@@ -390,38 +380,6 @@ func ywaiExtraSkillNames(srcDir string) map[string]bool {
 func hasYwaiExtraMarker(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, extraSkillMarkerFile))
 	return err == nil
-}
-
-func bundleLearnYwaiDocs(skillDst string) error {
-	src := findOfficialDocsDir()
-	if src == "" {
-		// No repo checkout next to the binary (a user machine). The copy
-		// seeded from the embedded data is all /learn-ywai gets, and it must
-		// carry references/docs — otherwise the tour cannot read a page.
-		if _, err := os.Stat(filepath.Join(skillDst, "references", "docs")); err != nil {
-			return fmt.Errorf("no docs source found and the skill shipped without references/docs")
-		}
-		return nil
-	}
-	dst := filepath.Join(skillDst, "references", "docs")
-	if err := os.RemoveAll(dst); err != nil {
-		return err
-	}
-	return copyDir(src, dst)
-}
-
-func findOfficialDocsDir() string {
-	root := config.RepoRoot()
-	candidates := []string{
-		filepath.Join(root, "docs", "src", "content", "docs"),
-		filepath.Join(root, "..", "docs", "src", "content", "docs"),
-	}
-	for _, p := range candidates {
-		if config.IsDirPopulated(p) {
-			return p
-		}
-	}
-	return ""
 }
 
 // skillsSourceDir resolves where skills are read from.

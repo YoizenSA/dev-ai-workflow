@@ -196,6 +196,10 @@ func uninstallMCPIDs(installed []string, cfg *config.UserConfig) []string {
 			owned[id] = true
 		}
 	}
+	// Servers TokenBank served and ywai installed.
+	for _, id := range cfg.TokenBankMCPs {
+		owned[id] = true
+	}
 	var out []string
 	for _, id := range installed {
 		if owned[id] {

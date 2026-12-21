@@ -32,6 +32,7 @@ func ywaiClaudeMCPIDs() []string {
 	ids := []string{"engram", "trail", "mcp-vision"}
 	ids = append(ids, config.DefaultMCPs...)
 	ids = append(ids, config.OptInMCPs...)
+	ids = append(ids, config.MigratedToTokenBankMCPs...)
 	return append(ids, config.RetiredMCPServers...)
 }
 

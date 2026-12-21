@@ -50,9 +50,13 @@ Defaults: engram + trail + context7 MCPs. Run again any time to re-apply.`,
 
 // installCmd is the old name of setup, kept as a hidden alias for one release.
 var installCmd = &cobra.Command{
-	Use:   "install",
-	Short: "Set up the ywai environment: Engram, skills, profiles, plugins, optional SDD",
+	Use:     "install [skill...]",
+	Short:   "Set up the ywai environment, or install optional TokenBank skills by name",
+	Example: "  ywai install\n  ywai install convert-documents-to-markdown",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return setSkillOptIn(args, true)
+		}
 		return runSetup(cmd, applyInstall)
 	},
 }
@@ -224,7 +228,7 @@ func mcpSelected(id string) bool {
 	if err != nil {
 		return true
 	}
-	return slices.Contains(cfg.EffectiveMCP(), id)
+	return slices.Contains(cfg.InstalledMCP(), id)
 }
 
 // agentFlagOf returns the --agent value the command carries ("" when unset).
@@ -326,7 +330,7 @@ var agentsCmd = &cobra.Command{
 
 var skillsCmd = &cobra.Command{
 	Use:   "skills",
-	Short: "List available ywai extra skills",
+	Short: "List your TokenBank skills; add/remove optional ones",
 	Run: func(cmd *cobra.Command, args []string) {
 		list, err := skillsList()
 		if err != nil {
@@ -336,7 +340,7 @@ var skillsCmd = &cobra.Command{
 		for _, s := range list {
 			fmt.Println(s)
 		}
-		fmt.Printf("\nTotal: %d\n", len(list))
+		fmt.Printf("\nTotal: %d. Install an optional one with: ywai install <skill>\n", len(list))
 	},
 }
 
@@ -407,9 +411,27 @@ func mustGetwd() string { wd, _ := os.Getwd(); return wd }
 
 // skillsList returns the ywai extra skills available to copy, sorted.
 func skillsList() ([]string, error) {
-	names, err := skills.ListAvailable()
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		return nil, err
+	}
+	catalog, err := skills.Catalog(cfg.TokenBankURL, cfg.TokenBankAPIKey)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(catalog))
+	for _, s := range catalog {
+		state := s.Install
+		if s.Install == "optional" {
+			state = "optional, not installed"
+			if slices.Contains(cfg.TokenBankSkillsOptIn, s.ID) {
+				state = "optional, installed"
+			}
+		}
+		if s.Source != "" {
+			state += ", skills.sh " + s.Source
+		}
+		names = append(names, fmt.Sprintf("%-32s %s", s.ID, state))
 	}
 	sort.Strings(names)
 	return names, nil
@@ -486,7 +508,7 @@ configuration.`,
 		}
 
 		fmt.Println("\n── skills ──")
-		if names, err := skills.ListAvailable(); err == nil {
+		if names, err := skillsList(); err == nil {
 			fmt.Printf("  [ok]  %d extra skills available (`ywai skills`)\n", len(names))
 		} else {
 			fmt.Printf("  [warn] skills: %v\n", err)
@@ -624,6 +646,20 @@ var mcpListCmd = &cobra.Command{
 			}
 			rows = append(rows, fmt.Sprintf("  %-15s %-38s %s", id, id, state))
 		}
+		loadTokenBankMCPs(cfg)
+		for _, e := range mcp.RemoteEntries() {
+			state := "tokenbank required"
+			if tokenBankOptional[e.ID] {
+				state = "tokenbank optional"
+				if contains(cfg.TokenBankMCPsOptIn, e.ID) {
+					state += " · selected"
+				}
+			}
+			if contains(installed, e.ID) {
+				state += " · installed"
+			}
+			rows = append(rows, fmt.Sprintf("  %-15s %-38s %s", e.ID, e.Name, state))
+		}
 		sort.Strings(rows)
 		for _, r := range rows {
 			fmt.Println(r)
@@ -648,7 +684,7 @@ var mcpAddCmd = &cobra.Command{
 		if !ok {
 			return fmt.Errorf("unknown MCP server %q. Run `ywai mcp list` to see available servers", id)
 		}
-		if entry.Source == "tokenbank" {
+		if entry.Source == "tokenbank" && entry.Type == "remote" && !entry.ClientAuth {
 			if err := mcp.ProbeRemote(entry); err != nil {
 				return err
 			}
@@ -704,6 +740,18 @@ var mcpAddCmd = &cobra.Command{
 			} else {
 				fmt.Printf("  [%s] ✓ %s installed\n", a.Name, id)
 			}
+		}
+		if entry.Source == "tokenbank" {
+			// TokenBank decides who gets it; opting in keeps an optional one
+			// across updates (a required one is always kept).
+			if cfg, err := config.LoadConfig(); err == nil && !slices.Contains(cfg.TokenBankMCPsOptIn, id) {
+				cfg.TokenBankMCPsOptIn = append(cfg.TokenBankMCPsOptIn, id)
+				if err := config.SaveConfig(cfg); err != nil {
+					return fmt.Errorf("saving selection: %w", err)
+				}
+			}
+			fmt.Printf("\nSelected %s (served by TokenBank; setup/update keep it installed)\n", id)
+			return nil
 		}
 		if err := addMCPSelection(id); err != nil {
 			return fmt.Errorf("saving selection: %w", err)
@@ -1099,7 +1147,7 @@ func init() {
 		}
 	}
 
-	skillsCmd.AddCommand(skillsSyncCmd)
+	skillsCmd.AddCommand(skillsSyncCmd, skillsAddCmd, skillsRemoveCmd)
 	skillsSyncCmd.Flags().Bool("apply", false, "update clean skills to upstream HEAD (repo checkout only)")
 
 	doctorCmd.Flags().Bool("fix", false, "apply the transition cleanup and re-apply managed state")

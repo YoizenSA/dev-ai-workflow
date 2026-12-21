@@ -160,6 +160,8 @@ footer{color:var(--text-faint);font-size:var(--text-xs);margin-top:var(--space-6
 </div>
 
 <script>
+  // The <title> follows #meta-topic, so only the documented slots need filling.
+  document.title = "Visual Thinking — " + (document.getElementById("meta-topic")?.textContent || "").trim();
 /* Theme, PDF, PNG, nav, hash and present mode work offline.
    Mermaid rendering lives in the module script below; if the CDN
    is unreachable the canvas still reads as text. */

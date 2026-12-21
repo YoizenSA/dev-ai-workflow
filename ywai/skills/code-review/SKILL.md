@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: "Review a diff for proven defects; blind dual review mode. Trigger: code review, review this PR/diff, judgment day."
+description: "Review a diff for proven defects; blind dual review mode. Trigger: code review, review this PR/diff, dual review."
 ---
 
 # Code Review
@@ -32,44 +32,14 @@ Never edit code, commit or post comments during a review unless the user asks; p
 
 ## Blind dual review mode
 
-Use on request (judgment day, dual review, adversarial review, juzgar) or for a high-risk change, conflicting review signals, or a second opinion the ordinary review cannot settle. It replaces the ordinary single review for that target; never run both. Adapted from gentleman-programming's `judgment-day` (Apache-2.0); diverges from upstream.
+Use on request (dual review, adversarial review, second opinion) or for a high-risk change where one review is not enough. It replaces the single review for that target; never run both.
 
-#Judgment Day is a standalone developer tool: judges run whenever asked, on any runtime, and need no review transaction, runtime identity, or delivery-receipt machinery to start. It replaces ordinary 4R as the adversarial method for that target; never run both.
+1. **Freeze the target**: the base and head commits (or the exact diff file) and the intent sentence from step 1. Both reviewers get exactly this.
+2. **Launch two read-only subagents in parallel** with the same prompt from [references/blind-dual-review.md](references/blind-dual-review.md). Neither sees the other's output. Wait for both; a single result is not a dual review.
+3. **Merge by location and claim:**
+   - Both report it → **confirmed**.
+   - Only one reports it → **suspect**: re-read that code path yourself (step 4 of the single review) and confirm or drop it.
+   - They contradict each other → **contested**: show both arguments and let the user decide.
+4. **Report** with the single-review format (step 5), each finding tagged confirmed, suspect-confirmed or contested, and close with one verdict: `APPROVED` (no blocking finding) or `CHANGES NEEDED`.
 
-### Hard Rules
-
-- Resolve matching project skills before starting and pass the same paths to both judges (`jd-judge-a`, `jd-judge-b`) and the fix actor (`jd-fix-agent`).
-- Build one complete immutable target, then launch two blind read-only judges in parallel with identical scope and criteria.
-- Each judge returns one neutral findings result and terminates. Wait for both; never accept a partial judgment.
-- Never launch `review-refuter`; two-judge agreement is the corroboration mechanism.
-- Only the parent orchestrator merges/persists findings, launches the fix actor (`jd-fix-agent`), and launches scoped re-judgment.
-- Fix only severe findings confirmed by both judges. WARNING/SUGGESTION rows remain `info`.
-- Permit at most two fix rounds and two scoped re-judgments. Re-judgment sees only the frozen ledger plus fix delta and may record fix-caused defects.
-- The only terminal verdicts are `APPROVED | ESCALATED`; never reset or extend an exhausted round budget.
-- A judgment issues no receipt and carries no delivery authority: it satisfies no commit, push, PR, or release gate. When the caller explicitly wants ordinary negotiated review for the same target, run it as its own step; neither outcome authorizes delivery, which remains under ordinary repository policy.
-
-### Decision Gates
-
-| Condition | Action |
-|---|---|
-| Target unclear | Ask one scope question and stop. |
-| Both judges confirm severe finding | Ask before round-one correction; then use the bounded fix actor. |
-| One judge reports it | Record suspect; do not auto-fix. |
-| Judges contradict | Escalate for explicit human decision. |
-| Scoped re-judgment fails before round two | Parent may launch the final bounded fix round. |
-| Any issue remains after round two | Escalate and stop. |
-
-### Execution Steps
-
-1. Build the complete immutable target and freeze the scope both judges will inspect.
-2. Launch both read-only judges in parallel (`jd-judge-a`, `jd-judge-b`) against the same immutable target.
-3. Merge findings into the frozen ledger and persist it through the selected artifact store.
-4. Ask before round-one correction; run the fix actor (`jd-fix-agent`) only for confirmed severe IDs.
-5. Run both judges again (`jd-judge-a`, `jd-judge-b`) only over the frozen ledger plus immutable fix delta.
-6. Repeat once at most, then run independent final verification and return the terminal verdict.
-
-### Output Contract
-
-Return target identity, round, confirmed/suspect/contradiction/INFO counts, correction work units, scoped re-judgment result, artifact references, skill resolution, and exactly one final `JUDGMENT: APPROVED ✅` or `JUDGMENT: ESCALATED ⚠️`.
-
-Judge/fix prompts and verdict shape: [references/blind-dual-review.md](references/blind-dual-review.md).
+Never fix during the review. Apply fixes only when the user asks, then re-run the dual review on the new diff if they want a second pass.

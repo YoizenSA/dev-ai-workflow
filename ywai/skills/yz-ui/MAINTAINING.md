@@ -2,7 +2,7 @@
 
 Read this **only when evolving the skill** (adding/changing a token, component, primitive, or norm). It is *not* loaded on normal skill triggers — keep it here, not in `SKILL.md`.
 
-> **Theory:** this discipline is `writing-great-skills` applied to `yz-ui` — see `~/.claude/skills/writing-great-skills/` (+ its `GLOSSARY.md`) for the full vocabulary. In its terms: `SKILL.md` is the legible top of an **information hierarchy** whose deep CSS/TS is **progressively disclosed** to `assets/`; every meaning keeps a **single source of truth**; and pruning hunts **duplication**, **no-ops**, **sediment**, and **sprawl**. The terms in **bold** below are levers from that skill.
+> **Theory:** this discipline is the `writing-for-agents` skill (skills.sh, `mattpocock/skills`) applied to `yz-ui`; see that skill for the full vocabulary. In its terms: `SKILL.md` is the legible top of an **information hierarchy** whose deep CSS/TS is **progressively disclosed** to `assets/`; every meaning keeps a **single source of truth**; and pruning hunts **duplication**, **no-ops**, **sediment**, and **sprawl**. The terms in **bold** below are levers from that skill.
 
 ## Golden rule
 

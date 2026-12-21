@@ -20,7 +20,9 @@
   box-shadow: var(--shadow-lift);
 }
 .btn-primary:hover:not(:disabled)  { filter: brightness(1.07); transform: translateY(-1px); }
-.btn-primary:active:not(:disabled) { transform: translateY(0); }
+/* Press feedback: a slight shrink on every variant, so a click reads as a click. */
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn-primary:active:not(:disabled) { transform: translateY(0) scale(0.97); }
 
 .btn-accent {
   background: var(--grad-accent); color: var(--yz-light);

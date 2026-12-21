@@ -12,10 +12,12 @@ import (
 // Uninstall removes only MCP servers ywai owns: the ones it wires, its
 // default/opt-in/retired ids, and catalog ids the user selected through ywai.
 func TestUninstallMCPIDsOnlyYwaiOwned(t *testing.T) {
-	installed := []string{"context7", "engram", "github", "my-own", "postgres", "trail"}
-	cfg := &config.UserConfig{MCP: []string{"context7", "postgres"}}
+	// github moved to TokenBank: older ywai wrote it, so it is still ywai's.
+	// grafana was installed from TokenBank. my-own belongs to the user.
+	installed := []string{"context7", "engram", "github", "grafana", "my-own", "postgres", "trail"}
+	cfg := &config.UserConfig{MCP: []string{"context7", "postgres"}, TokenBankMCPs: []string{"grafana"}}
 	got := uninstallMCPIDs(installed, cfg)
-	want := []string{"context7", "engram", "postgres", "trail"}
+	want := []string{"context7", "engram", "github", "grafana", "postgres", "trail"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

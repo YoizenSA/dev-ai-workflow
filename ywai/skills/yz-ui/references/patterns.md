@@ -6,7 +6,7 @@ archivo de `assets/` que se nombra en el patrón.
 
 **1. Ambient background** — never flat; the layered radial brand glow from `assets/base.css` (pattern is mandatory in both themes).
 
-**2. Buttons with lift** — `font-weight: 600`, ~140–150ms transition, `translateY(-1px)` on hover (guard with `@media (hover: hover)`), reset on `:active`, `cursor: not-allowed; opacity ~0.55` disabled. Pill radius in both themes. **Name transitioned properties — never `transition: all`** (it animates disabled/theme flips + layout). **Hover must hold contrast in BOTH themes:** a soft/tinted variant (e.g. `.btn-danger`) whose hover puts white text on a *translucent* fill washes out on light — land the hover on a **solid** fill (add a `:root[data-theme="light"] .btn-x:hover` override if the base was tuned for dark). Full set (primary/ghost/danger/danger-solid/accent/outline + `.btn-sm`/`.btn-xs`): `assets/buttons.css`.
+**2. Buttons with lift** — `font-weight: 600`, ~140–150ms transition, `translateY(-1px)` on hover (guard with `@media (hover: hover)`), `scale(0.97)` on `:active` (press feedback, see Motion details), `cursor: not-allowed; opacity ~0.55` disabled. Pill radius in both themes. **Name transitioned properties — never `transition: all`** (it animates disabled/theme flips + layout). **Hover must hold contrast in BOTH themes:** a soft/tinted variant (e.g. `.btn-danger`) whose hover puts white text on a *translucent* fill washes out on light — land the hover on a **solid** fill (add a `:root[data-theme="light"] .btn-x:hover` override if the base was tuned for dark). Full set (primary/ghost/danger/danger-solid/accent/outline + `.btn-sm`/`.btn-xs`): `assets/buttons.css`.
 
 **3. Outline variants via custom-property overrides** — one `.btn-outline` rule parameterized with `--btn-outline-color/-border/-hover-bg`; each variant only sets those vars. Keeps CSS DRY. See `assets/buttons.css`.
 
@@ -76,3 +76,17 @@ effect(() => { isLoading() ? form.disable() : form.enable(); });  // ✗ flicker
 - **Long lines → `white-space: pre-wrap; overflow-wrap: anywhere`** so a long URL wraps inside its column instead of overflowing. Side-by-side + wrap reads better than per-pane horizontal scroll.
 - **Memoize the rows** per file/change (`WeakMap`) — the LCS is O(m·n); don't recompute it on every change-detection pass.
 - Widen the modal (~1100px clients, ~820px audit). Mark unchanged files with a **"Sin cambios"** badge so the user sees the full picture before pushing.
+
+## Motion details
+
+Small rules that decide whether the UI feels responsive or merely correct. They complement #2 (buttons), #6 (toasts) and #10 (tooltips).
+
+- **Press feedback.** Every button shrinks to `scale(0.97)` on `:active`. Hover lift alone gives no feedback on touch, where there is no hover.
+- **Nothing appears from nothing.** Enter from `scale(0.95–0.97)` + `opacity: 0`, never from `scale(0)`. A popover growing from a point reads as a glitch.
+- **Popovers grow from their trigger.** Set `transform-origin` to the side the trigger is on (`top center` for a menu below its button, `top left` for a left-aligned dropdown). Modals are the exception: they stay centred.
+- **Easing.** Entrances and interactive feedback use `var(--ease-out)`. Never `ease-in` on something the user just triggered: it starts slow and feels laggy. Linear only for progress bars.
+- **Duration.** 140–150ms for hover/press, 130–200ms for menus and popovers, up to ~300ms for modals and toasts. Anything slower than 300ms on a frequent action makes the app feel heavy.
+- **Tooltips: delay once, then instant.** The first tooltip waits (~400ms) so a passing cursor does not flash it; moving to a neighbouring control shows the next one immediately. Use a short shared timer, not a per-element delay.
+- **Transitions over keyframes for interactive state.** A transition can be interrupted mid-way (hover out half-way reverses smoothly); a keyframe animation restarts or jumps. Keyframes are for one-shot entrances.
+- **Every animation honours `prefers-reduced-motion`**: drop the movement and keep the opacity change.
+

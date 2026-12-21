@@ -1,13 +1,36 @@
 ---
 name: qa-evidence
-description: "Run BDD scenarios and file the proof. Trigger: executing scenarios, test evidence, screenshots, QA results on a work item."
+description: "Run BDD scenarios and file the proof. Trigger: QA run setup, app guide, test evidence, QA results on a work item."
 ---
 
 # QA Evidence
 
 A scenario run that leaves nothing behind is a claim, not a result. This is how to run one so the outcome survives the session: what to capture, where to put it, and how to file it against the work item.
 
-Before the run, read `.ywai/app-guide.md` in the project (skill: `app-guide`) for the launch command, sign-in, and never-do list.
+## Before the run: the app guide
+
+Every project a QA run targets carries `.ywai/app-guide.md`: a committed, plain-English guide to launching and using the app, so the run starts the app the way the team does. Read it first. If it is missing, ask for it; do not reconstruct launch steps from memory.
+
+| Section | What it holds |
+|---|---|
+| Launch | The command that starts the app |
+| Sign-in | Test account or seed steps |
+| Never-do | What the run must not touch |
+| Secrets | List of `{{NAME}}` placeholder names |
+
+Secret values never appear in the file, only `{{NAME}}` placeholders that the operator's environment resolves at run time. A value is never sent to a model or written to a log. When writing a guide, fill the four sections and stop; a guide longer than a screen is two guides.
+
+```markdown
+# App Guide
+## Launch
+docker compose up -d   # ready at http://localhost:3000
+## Sign-in
+Seeded account: qa@example.com / {{QA_PASSWORD}}
+## Never-do
+Do not touch production profiles or the billing settings screen.
+## Secrets
+- {{QA_PASSWORD}}
+```
 
 ## Pick the instrument per scenario
 
@@ -16,12 +39,12 @@ Read the `Then`. Whatever it asserts is what you must observe — that decides t
 | The `Then` asserts | Run it as | Why |
 |---|---|---|
 | A status code, payload, or persisted record | HTTP call | A browser adds a rendering layer between you and the assertion, and every flake it brings is yours to debug |
-| Something the user sees, reaches, or is told | Browser + Jev | Drive Given/When in the browser; `jev_check_page` scores the Then. You do not invent that PASS |
+| Something the user sees, reaches, or is told | Browser | Drive Given/When in the browser and assert on the rendered page at the Then |
 | A log line, metric, or emitted event | Trigger it any way, assert on the log/metric | The UI may look fine while the side effect never fired |
 
-### UI Then is Jev's
+### Asserting a visible Then
 
-For a visible Then: take the accessibility snapshot, call `jev_check_page` with that snapshot and the Then verbatim, and file Jev's line (`PASS`/`FAIL` + probability) next to the screenshot. A UI PASS without that line is a claim. A missing key or a failed Jev call is not PASS — it is BLOCKED. Load the `jev-gate` skill. Do not override Jev's number.
+Assert with a locator on the element the Then names (role, label, or text), not on a pixel or a screenshot you eyeball. Capture the screenshot at that moment as proof. If the element cannot be reached or the page did not load, the verdict is BLOCKED, not PASS.
 
 Never assert on a fixed sleep. Wait for the condition — see `playwright-e2e-testing` → Waiting.
 
@@ -34,7 +57,6 @@ One directory per run, referenced by path in every report:
   report.md                       verdict per scenario + failure detail
   <scenario-slug>.png             the screenshot at the assertion
   <scenario-slug>.before.png / .after.png  re-run proof pair (Findings section)
-  <scenario-slug>.jev.md          Jev Then line (UI scenarios only)
   <scenario-slug>.http            request and response for API scenarios
   <scenario-slug>.log             the log excerpt around a failure
 ```
@@ -69,7 +91,7 @@ If nothing is containerised and there is no aggregator, say where the logs actua
 
 Results belong on the ticket, not only in the chat. Use the `ado` skill.
 
-**Every run gets a comment on the parent work item**: the verdict line per scenario, the run id, and where the evidence lives. Work item comments are HTML — a Markdown summary goes wrapped in `<pre>...</pre>` so the line breaks survive. The `ado` skill's templates reference has the rule.
+**Every run gets a comment on the parent work item**: the verdict line per scenario, the run id, and where the evidence lives. Work item comments are posted as Markdown: write plain Markdown, no `<pre>` wrapper. The `ado` skill's templates reference has the rule.
 
 ```sh
 ado wi comment <parent-id> --comment "<run summary>"

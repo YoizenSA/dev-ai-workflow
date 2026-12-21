@@ -19,6 +19,7 @@ import (
 // mcpCatalogRows is the UI's MCP table: every id exactly once, no matter how
 // many groups it belongs to, with the most specific tier label.
 func TestMCPCatalogRowsAreUniqueAndTipped(t *testing.T) {
+	mcppkg.SetRemoteEntries(mcppkg.TokenBankFixture())
 	rows := mcpCatalogRows(config.DefaultConfig())
 	seen := map[string]bool{}
 	for _, r := range rows {
@@ -27,8 +28,9 @@ func TestMCPCatalogRowsAreUniqueAndTipped(t *testing.T) {
 		}
 		seen[r.ID] = true
 	}
-	if len(rows) != 14 {
-		t.Errorf("rows = %d, want 14 (the catalog is the single source)", len(rows))
+	// Built-in servers plus the ones TokenBank serves, each once.
+	if want := len(mcppkg.Catalog()) + len(mcppkg.TokenBankFixture()); len(rows) != want {
+		t.Errorf("rows = %d, want %d", len(rows), want)
 	}
 	tier := map[string]string{}
 	for _, r := range rows {
@@ -44,8 +46,9 @@ func TestMCPCatalogRowsAreUniqueAndTipped(t *testing.T) {
 			t.Errorf("tier[%s] = %q, want setup option", id, tier[id])
 		}
 	}
-	if tier["playwright"] != "opt-in" {
-		t.Errorf("tier[playwright] = %q, want opt-in", tier["playwright"])
+	// Served by TokenBank now (the fixture stands in for it).
+	if tier["playwright"] != "tokenbank" {
+		t.Errorf("tier[playwright] = %q, want tokenbank", tier["playwright"])
 	}
 }
 
@@ -187,19 +190,11 @@ func TestUISkillStandardizeDryRunThenApply(t *testing.T) {
 	}
 }
 
-func TestUISkillUpstreamCheckIsDryRunBehindGuard(t *testing.T) {
+func TestUISkillSyncRejectsUntrustedContentType(t *testing.T) {
 	isolateUIHome(t)
-	dir := t.TempDir()
-	old := upstreamSkillsDir
-	upstreamSkillsDir = func() string { return dir }
-	t.Cleanup(func() { upstreamSkillsDir = old })
-	rec := uiDo(t, "POST", "/api/skills/upstream", `{}`)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"results":[]`) {
-		t.Fatalf("check = %d %s", rec.Code, rec.Body)
-	}
-	req := httptest.NewRequest("POST", "/api/skills/upstream", strings.NewReader(`{}`))
+	req := httptest.NewRequest("PUT", "/api/skills", strings.NewReader("{}"))
 	req.Host = "localhost:5768"
-	rec = httptest.NewRecorder()
+	rec := httptest.NewRecorder()
 	uiHandler(5768).ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("no content type = %d", rec.Code)
@@ -222,9 +217,9 @@ func TestUIMCPsCollectURLAndEnv(t *testing.T) {
 	// URLRequired validation covered.
 	old := loadTokenBankMCPs
 	loadTokenBankMCPs = func(*config.UserConfig) {
-		mcppkg.SetRemoteEntries([]mcppkg.CatalogEntry{{ID: "byo", Name: "BYO", Type: "remote", URLRequired: true}})
+		mcppkg.SetRemoteEntries(append(mcppkg.TokenBankFixture(), mcppkg.CatalogEntry{ID: "byo", Name: "BYO", Type: "remote", URLRequired: true}))
 	}
-	t.Cleanup(func() { loadTokenBankMCPs = old; mcppkg.SetRemoteEntries(nil) })
+	t.Cleanup(func() { loadTokenBankMCPs = old; mcppkg.SetRemoteEntries(mcppkg.TokenBankFixture()) })
 	rec := uiDo(t, "PUT", "/api/mcps", `{"mcp":["byo"]}`)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "URL") {
 		t.Fatalf("byo without url = %d %s", rec.Code, rec.Body)
@@ -381,5 +376,43 @@ func TestUIMCPsOptionalTokenBankOptIn(t *testing.T) {
 	}
 	if _, ok := openCodeServers(t)["opt"]; ok {
 		t.Error("opt-out did not remove")
+	}
+}
+
+func TestUITokenBankSkills(t *testing.T) {
+	isolateUIHome(t)
+	fakeUIAgents(t)
+	const entry = `"id":"demo","collection":"team","install":"optional","version":1`
+	tb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := `{"ok":true,"skills":[{` + entry + `}]}`
+		if r.URL.Path == "/api/setup/skills/demo" {
+			body = `{"ok":true,"skill":{` + entry + `,"files":{"SKILL.md":"demo"}}}`
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer tb.Close()
+	if err := config.SaveConfig(&config.UserConfig{TokenBankURL: tb.URL, TokenBankAPIKey: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		body string
+		code int
+	}{{`{"optional":["unknown"]}`, 400}, {`{"optional":["demo"]}`, 200}} {
+		if rec := uiDo(t, "PUT", "/api/skills", tc.body); rec.Code != tc.code {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+	}
+	path := filepath.Join(config.AgentsSkillsDir(), "demo", "SKILL.md")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	if rec := uiDo(t, "GET", "/api/skills", ""); !strings.Contains(rec.Body.String(), `"optional":["demo"]`) {
+		t.Fatal(rec.Body)
+	}
+	if rec := uiDo(t, "PUT", "/api/skills", `{"optional":[]}`); rec.Code != 200 {
+		t.Fatal(rec.Body)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("still installed")
 	}
 }

@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
+	"github.com/Yoizen/dev-ai-workflow/ywai/internal/tokenbank"
 	"os"
+	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/agent"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
@@ -36,6 +39,43 @@ func installCatalogEntry(a agent.Agent, entry mcppkg.CatalogEntry, url string, c
 	return nil
 }
 
+// mcpLaunchers are the only programs a TokenBank-served local server may
+// start with: package runners, never an arbitrary binary. TokenBank enforces
+// the same list; checking here too means a compromised or misconfigured
+// TokenBank still cannot make ywai run something else.
+var mcpLaunchers = map[string]bool{"npx": true, "uvx": true}
+
+var safeMCPArg = regexp.MustCompile(`^[A-Za-z0-9_.@/:=+-]{1,200}$`)
+
+// tokenBankEntry turns a served server into a catalog entry, or reports why
+// it is refused.
+func tokenBankEntry(m tokenbank.InternalMCP) (mcppkg.CatalogEntry, error) {
+	e := mcppkg.CatalogEntry{ID: m.ID, Name: m.Name, Description: m.Description, Tools: m.Tools, Source: "tokenbank", ClientAuth: m.ClientAuth}
+	if m.ID == "" {
+		return e, fmt.Errorf("server without id")
+	}
+	for _, v := range m.Env {
+		e.RequiredEnv = append(e.RequiredEnv, mcppkg.EnvSpec{Name: v.Name, Description: v.Description, Required: v.Required, Secret: v.Secret})
+	}
+	if m.Type == "local" {
+		if len(m.Command) == 0 || !mcpLaunchers[m.Command[0]] {
+			return e, fmt.Errorf("%s: local servers must start with npx or uvx", m.ID)
+		}
+		for _, a := range m.Command {
+			if !safeMCPArg.MatchString(a) {
+				return e, fmt.Errorf("%s: unsafe command argument %q", m.ID, a)
+			}
+		}
+		e.Type, e.Command, e.InstallCmd = "local", m.Command, strings.Join(m.Command, " ")
+		return e, nil
+	}
+	if m.URL == "" {
+		return e, fmt.Errorf("%s: remote server without url", m.ID)
+	}
+	e.Type, e.URL = "remote", m.URL
+	return e, nil
+}
+
 // wiredByYwai are the MCP ids ywai wires itself through dedicated paths:
 // engram (installEcosystem → WireEngramMCP) and trail (WireTrailMCP). They are
 // still listed in config.mcp so `mcp remove` can turn them off, but the
@@ -57,7 +97,8 @@ func applySelectedMCPs(a agent.Agent, configPath string, dryRun bool) {
 	}
 	selected := effectiveMCPSet(cfg)
 	for _, id := range selected {
-		if wiredByYwai[id] {
+		// Servers TokenBank serves are installed by syncTokenBankMCPs.
+		if wiredByYwai[id] || !mcppkg.IsBuiltin(id) {
 			continue
 		}
 		if dryRun {
@@ -78,7 +119,7 @@ func removeMCPEntry(name, id string) (string, error) {
 
 // effectiveMCPSet returns the sorted, de-duplicated MCP ids to install.
 func effectiveMCPSet(cfg *config.UserConfig) []string {
-	ids := cfg.EffectiveMCP()
+	ids := cfg.InstalledMCP()
 	seen := map[string]bool{}
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -199,13 +240,33 @@ func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool
 	}
 	keep := map[string]bool{}
 	var ids []string
+	migrateLegacyMCPSelection(cfg, served, optIn)
 	for _, m := range served {
-		if m.ID == "" || m.URL == "" || (m.Optional() && !optIn[m.ID]) {
+		if m.Builtin() {
+			continue
+		}
+		if m.Optional() && !optIn[m.ID] {
+			continue
+		}
+		entry, err := tokenBankEntry(m)
+		if err != nil {
+			fmt.Printf("  Warning: skipping TokenBank MCP: %v\n", err)
 			continue
 		}
 		keep[m.ID] = true
 		ids = append(ids, m.ID)
-		entry := mcppkg.CatalogEntry{ID: m.ID, Name: m.Name, Description: m.Description, Type: "remote", URL: m.URL, Tools: m.Tools, Source: "tokenbank"}
+		creds, _ := storedMCPValues(m.ID)
+		if missing := mcppkg.ValidateCreds(entry.RequiredEnv, creds); len(missing) > 0 {
+			names := make([]string, 0, len(missing))
+			for _, v := range missing {
+				names = append(names, v.Name)
+			}
+			fmt.Printf("  ! TokenBank MCP %s needs %s: set it with `ywai mcp add %s` or in `ywai ui`\n", m.ID, strings.Join(names, ", "), m.ID)
+			continue
+		}
+		if len(creds) == 0 {
+			creds = nil
+		}
 		if dryRun {
 			fmt.Printf("  Would install TokenBank MCP %s\n", m.ID)
 			continue
@@ -214,7 +275,7 @@ func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool
 			if !mcppkg.SupportsTarget(a.Name) {
 				continue
 			}
-			if err := installCatalogEntry(a, entry, "", nil); err != nil {
+			if err := installCatalogEntry(a, entry, "", creds); err != nil {
 				fmt.Printf("  [%s] Warning: install %s: %v\n", a.Name, m.ID, err)
 			}
 		}
@@ -233,4 +294,80 @@ func syncTokenBankMCPs(cfg *config.UserConfig, agents []agent.Agent, dryRun bool
 	if err := config.SaveConfig(cfg); err != nil {
 		fmt.Printf("  Warning: cannot save ywai config: %v\n", err)
 	}
+}
+
+// migrateLegacyMCPSelection moves ids that used to be built-in catalog
+// selections (config.mcp) and are now served by TokenBank out of config.mcp:
+// an optional one becomes a TokenBank opt-in, a required one needs nothing.
+// Without it a user who had picked jam keeps it only until the next update.
+func migrateLegacyMCPSelection(cfg *config.UserConfig, served []tokenbank.InternalMCP, optIn map[string]bool) {
+	if cfg.MCP == nil {
+		return
+	}
+	byID := map[string]tokenbank.InternalMCP{}
+	for _, m := range served {
+		byID[m.ID] = m
+	}
+	var kept []string
+	for _, id := range cfg.MCP {
+		m, served := byID[id]
+		if !served || mcppkg.IsBuiltin(id) {
+			kept = append(kept, id)
+			continue
+		}
+		if m.Optional() && !optIn[id] {
+			optIn[id] = true
+			cfg.TokenBankMCPsOptIn = append(cfg.TokenBankMCPsOptIn, id)
+		}
+	}
+	if kept == nil {
+		kept = []string{}
+	}
+	cfg.MCP = kept
+}
+
+// refreshBuiltinMCPPolicy stores TokenBank's install policy for the servers
+// ywai ships (engram, trail, browse) and unwires the ones turned off. Only
+// the policy comes from TokenBank: the definition and installer stay in ywai.
+// A failed fetch keeps the last policy.
+func refreshBuiltinMCPPolicy(cfg *config.UserConfig, dryRun bool) {
+	if cfg.TokenBankURL == "" || cfg.TokenBankAPIKey == "" {
+		return
+	}
+	served := fetchTokenBankMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey)
+	if served == nil {
+		return
+	}
+	policy := builtinPolicy(served)
+	if dryRun {
+		return
+	}
+	for id, mode := range policy {
+		if mode == "off" && cfg.BuiltinMCPPolicy[id] != "off" {
+			_ = removeMCPFromAgents(id)
+			fmt.Printf("  ✓ %s turned off by TokenBank\n", id)
+		}
+	}
+	cfg.BuiltinMCPPolicy = policy
+	if err := config.SaveConfig(cfg); err != nil {
+		fmt.Printf("  Warning: cannot save ywai config: %v\n", err)
+	}
+}
+
+// builtinPolicy picks the built-in rows out of a TokenBank feed.
+func builtinPolicy(served []tokenbank.InternalMCP) map[string]string {
+	policy := map[string]string{}
+	for _, m := range served {
+		if !m.Builtin() || !mcppkg.IsBuiltin(m.ID) {
+			continue
+		}
+		switch m.Install {
+		case "required", "optional", "off":
+			policy[m.ID] = m.Install
+		}
+	}
+	if len(policy) == 0 {
+		return nil
+	}
+	return policy
 }

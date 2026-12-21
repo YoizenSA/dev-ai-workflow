@@ -65,38 +65,30 @@ test('CSS and XPath locators', async ({ page }) => {
 
 ### Form Interactions
 
+Act through locators, never `page.fill(selector)`/`page.type(selector)`: the
+page-level selector methods are discouraged and `page.type` is deprecated.
+
 ```typescript
 test('form interactions', async ({ page }) => {
   await page.goto('/form');
 
-  // Text inputs
-  await page.fill('input[name="email"]', 'user@example.com');
-  await page.type('textarea[name="message"]', 'Hello', { delay: 100 });
+  // Text inputs: fill replaces the value in one step
+  await page.getByLabel('Email').fill('user@example.com');
+  // Only when the app reacts to each keystroke (autocomplete, masks)
+  await page.getByLabel('Message').pressSequentially('Hello', { delay: 100 });
 
-  // Checkboxes
-  await page.check('input[type="checkbox"][name="subscribe"]');
-  await page.uncheck('input[type="checkbox"][name="spam"]');
+  // Checkboxes and radios
+  await page.getByRole('checkbox', { name: 'Subscribe' }).check();
+  await page.getByRole('radio', { name: 'Express shipping' }).check();
 
-  // Radio buttons
-  await page.check('input[type="radio"][value="option1"]');
-
-  // Select dropdowns
-  await page.selectOption('select[name="country"]', 'US');
-  await page.selectOption('select[name="color"]', { label: 'Blue' });
-  await page.selectOption('select[name="size"]', { value: 'large' });
-
-  // Multi-select
-  await page.selectOption('select[multiple]', ['value1', 'value2']);
+  // Selects
+  await page.getByLabel('Country').selectOption('US');
+  await page.getByLabel('Color').selectOption({ label: 'Blue' });
+  await page.getByLabel('Sizes').selectOption(['small', 'large']); // multi-select
 
   // File uploads
-  await page.setInputFiles('input[type="file"]', 'path/to/file.pdf');
-  await page.setInputFiles('input[type="file"]', [
-    'file1.jpg',
-    'file2.jpg'
-  ]);
-
-  // Clear file input
-  await page.setInputFiles('input[type="file"]', []);
+  await page.getByLabel('Attachment').setInputFiles('path/to/file.pdf');
+  await page.getByLabel('Attachment').setInputFiles([]); // clear
 });
 ```
 
@@ -104,62 +96,52 @@ test('form interactions', async ({ page }) => {
 
 ```typescript
 test('mouse and keyboard interactions', async ({ page }) => {
-  // Click variations
-  await page.click('button');
-  await page.dblclick('button'); // Double click
-  await page.click('button', { button: 'right' }); // Right click
-  await page.click('button', { modifiers: ['Shift'] }); // Shift+click
+  const save = page.getByRole('button', { name: 'Save' });
+  await save.click();
+  await save.dblclick();
+  await save.click({ button: 'right' });
+  await save.click({ modifiers: ['Shift'] });
 
-  // Hover
-  await page.hover('.tooltip-trigger');
-  await expect(page.locator('.tooltip')).toBeVisible();
+  // Hover, then assert what it reveals
+  await page.getByText('Details').hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
 
   // Drag and drop
-  await page.dragAndDrop('#draggable', '#droppable');
+  await page.getByTestId('card-1').dragTo(page.getByTestId('done-column'));
 
-  // Keyboard
-  await page.keyboard.press('Enter');
+  // Keyboard on a focused element
+  await page.getByLabel('Search').press('Enter');
   await page.keyboard.press('Control+A');
-  await page.keyboard.type('Hello World');
-  await page.keyboard.down('Shift');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.up('Shift');
-
-  // Focus
-  await page.focus('input[name="email"]');
-  await page.fill('input[name="email"]', 'test@example.com');
 });
 ```
 
-### Waiting Strategies
+### Waiting
+
+Web-first assertions and locator actions already wait. Add an explicit wait
+only for something no assertion covers. See
+[condition-based-waiting.md](condition-based-waiting.md).
 
 ```typescript
-test('waiting strategies', async ({ page }) => {
-  // Wait for element
-  await page.waitForSelector('.dynamic-content');
-  await page.waitForSelector('.modal', { state: 'visible' });
-  await page.waitForSelector('.loading', { state: 'hidden' });
+test('waiting', async ({ page }) => {
+  // Element state: assert it, do not waitForSelector it
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByTestId('spinner')).toBeHidden();
 
-  // Wait for load state
-  await page.waitForLoadState('load');
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForLoadState('networkidle');
-
-  // Wait for URL
+  // Navigation
   await page.waitForURL('**/dashboard');
-  await page.waitForURL(/\/product\/\d+/);
 
-  // Wait for function
-  await page.waitForFunction(() => {
-    return document.querySelectorAll('.item').length > 5;
-  });
+  // A response the next step depends on: start waiting before the action
+  const saved = page.waitForResponse(r => r.url().includes('/api/orders') && r.ok());
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await saved;
 
-  // Wait for timeout (avoid if possible)
-  await page.waitForTimeout(1000);
+  // A popup
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'Open report' }).click();
+  const popup = await popupPromise;
 
-  // Wait for event
-  await page.waitForEvent('load');
-  await page.waitForEvent('popup');
+  // Never: waitForLoadState('networkidle') (discouraged: polling, analytics and
+  // websockets keep the network busy) or waitForTimeout(n) (a guess).
 });
 ```
 

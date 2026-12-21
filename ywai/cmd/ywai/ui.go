@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -60,7 +61,7 @@ func uiHandler(port int) http.Handler {
 	mux.HandleFunc("GET /api/skills/surface", handleUISkillSurface)
 	mux.HandleFunc("POST /api/skills/surface/remove", handleUISkillSurfaceRemove)
 	mux.HandleFunc("POST /api/skills/surface/standardize", handleUISkillSurfaceStandardize)
-	mux.HandleFunc("POST /api/skills/upstream", handleUISkillUpstream)
+
 	mux.HandleFunc("GET /api/models", handleUIModels)
 	mux.HandleFunc("PUT /api/default-model", handleUIDefaultModel)
 
@@ -200,16 +201,10 @@ dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--well);pa
 
 <section id="s3">
 <div class="head"><span class="num" aria-hidden="true">3</span><h2>Skills</h2><span class="badge" id="b3">Checking…</span></div>
-<p class="why">Skills teach your assistant how to do specific jobs. They're installed for you; nothing to do here unless something is flagged.</p>
+<p class="why">Required skills are selected automatically. Choose any additional skills available to your team.</p>
 <p id="skillsum"></p>
-<div class="chips" id="skills"></div>
-<details class="adv" id="adv"><summary>Advanced: clean up and update skills</summary>
-  <p class="hint">These actions change files on your computer. Each one shows you what will happen and asks before doing anything.</p>
-  <div class="actions"><button type="button" class="ghost" id="standardize">Remove duplicate copies…</button><span id="stdmsg" class="msg" role="status" aria-live="polite"></span></div>
-  <div id="dups"></div>
-  <div class="actions"><button type="button" class="ghost" id="upstream">Check for skill updates</button><span id="upmsg" class="msg" role="status" aria-live="polite"></span></div>
-  <div id="upstreamres"></div>
-</details>
+<div id="skills"></div>
+<div class="actions"><button type="button" id="saveskills" disabled>Sync skills</button><span class="msg" id="skillmsg" role="status"></span></div>
 </section>
 
 <section id="s4">
@@ -321,7 +316,7 @@ $('cfg').addEventListener('submit', async e => {
     if (key) body.tokenbank_api_key = key;
     const res = await api('PUT', '/api/config', body);
     if (res.error) { say(m, false, human(res.error), res.error); return; }
-    $('key').value = ''; await loadConfig();
+    $('key').value = ''; await loadConfig(); await loadSkills();
     const d = await loadModels();
     if (d.error || !(d.models || []).length) say(m, false, human(d.error || 'could not fetch models'), d.error);
     else if (res.apply_error) say(m, false, 'Your key works, but we could not update every assistant. Try again; if it keeps happening, send the details to your team.', res.apply_error);
@@ -437,52 +432,31 @@ $('browsebtn').addEventListener('click', () => busy($('browsebtn'), 'Installing�
 
 // Step 3
 async function loadSkills() {
-  const d = await api('GET', '/api/skills/surface');
-  const chips = $('skills'), dups = $('dups'); chips.textContent = ''; dups.textContent = '';
-  if (d.error) { $('skillsum').textContent = 'We could not read your skills.'; step(3, false, 'Needs attention'); return; }
-  // A host link to another listed copy (how Claude reads ~/.agents/skills) is the same skill, not a copy.
-  const copies = s => { const paths = new Set(s.entries.map(e => e.path)); return s.entries.filter(e => !e.symlink || !paths.has(e.symlink)).length; };
-  const list = (d.skills || []).filter(s => !s.name.startsWith('.')), flagged = list.filter(s => s.status === 'duplicate' || s.status === 'shadowed');
-  $('skillsum').textContent = list.length + ' skills installed.' + (flagged.length ? ' ' + flagged.length + ' have more than one copy, which can confuse your assistant. Open "Advanced" below to clean them up.' : '');
-  for (const s of list) chips.append(el('span', {className:'chip', textContent: s.name + (copies(s) > 1 ? ' (' + copies(s) + ' copies)' : '')}));
-  for (const s of flagged) {
-    const box = el('div', {className:'box'}, el('b', {textContent: s.name + ' has ' + copies(s) + ' copies'}));
-    for (const e of s.entries) {
-      const btn = el('button', {type:'button', className:'ghost', textContent:'Remove this copy'});
-      btn.setAttribute('aria-label', 'Remove copy of ' + s.name + ' at ' + e.path);
-      btn.addEventListener('click', async () => {
-        if (!await confirmDlg('Remove this copy of ' + s.name + '?', 'This deletes the folder below from your computer. The other copies stay.', e.path)) return;
-        await busy(btn, 'Removing…', async () => {
-          const res = await api('POST', '/api/skills/surface/remove', {path: e.path});
-          if (res.error) say($('stdmsg'), false, human(res.error), res.error); else say($('stdmsg'), true, 'Copy removed.');
-        });
-        loadSkills();
-      });
-      box.append(el('code', {textContent: e.location + ': ' + e.path + (e.broken ? ' (broken link)' : '')}), btn);
-    }
-    dups.append(box);
+  const box = $('skills'), btn = $('saveskills');
+  btn.disabled = true; box.textContent = '';
+  const d = await api('GET','/api/skills');
+  if (d.error) {
+    $('skillsum').textContent = 'Skill catalog unavailable. Installed skills are unchanged.';
+    step(3,false,'Unavailable'); return;
   }
-  step(3, !flagged.length, flagged.length ? 'Needs attention' : 'Done');
+  const opt = d.catalog.filter(s => s.install === 'optional').length;
+  $('skillsum').textContent = d.total + ' skills from TokenBank: ' + (d.total - opt) + ' required, ' + opt + ' optional. Tick an optional one to install it (or run: ywai install <skill>).';
+  for (const s of d.catalog) {
+    const required = s.install === 'required';
+    const cb = el('input',{type:'checkbox', value:s.id, disabled:required, checked:required || (d.optional || []).includes(s.id)});
+    const name = (s.collection ? s.collection + ' / ' : '') + s.id + (required ? ' (required)' : ' (optional)');
+    const from = s.source ? ' · from skills.sh ' + s.source : '';
+    box.append(el('label',{className:'box'},cb,el('b',{textContent:name}),el('span',{textContent:(s.description || '') + from})));
+  }
+  btn.disabled = false;
+  step(3,true,'Available');
 }
-$('standardize').addEventListener('click', () => busy($('standardize'), 'Looking…', async () => {
-  const m = $('stdmsg'), plan = await api('POST', '/api/skills/surface/standardize', {dry_run: true});
-  if (plan.error) { say(m, false, human(plan.error), plan.error); return; }
-  const acts = plan.actions || [];
-  if (!acts.length) { say(m, true, 'No duplicates. Nothing to clean up.'); return; }
-  const lines = acts.map(a => a.name + '\n  keep:   ' + a.keep + '\n' + a.remove.map(p => '  delete: ' + p).join('\n'));
-  if (!await confirmDlg('Remove duplicate copies of ' + acts.length + ' skill(s)?', 'For each skill we keep one copy and delete the others listed below.', lines.join('\n\n'))) { m.textContent = ''; return; }
-  const res = await api('POST', '/api/skills/surface/standardize', {dry_run: false});
-  if (res.error) say(m, false, human(res.error), res.error); else say(m, true, 'Cleaned up ' + acts.length + ' skill(s).');
-  loadSkills();
-}));
-$('upstream').addEventListener('click', () => busy($('upstream'), 'Checking (can take a minute)…', async () => {
-  const box = $('upstreamres'); box.textContent = '';
-  const d = await api('POST', '/api/skills/upstream', {});
-  if (d.error) { say($('upmsg'), false, human(d.error), d.error); return; }
-  const label = {'up-to-date':'Up to date', 'update-available':'Update available', 'local-edits':'Changed on this computer', 'error':"Couldn't check"};
-  const res = d.results || [];
-  say($('upmsg'), true, res.length ? 'Checked ' + res.length + ' skill(s). Nothing was changed.' : 'No skills come from an online source.');
-  for (const s of res) box.append(el('div', {className:'box'}, el('b', {textContent: s.name + ': ' + (label[s.status] || s.status)}), el('code', {textContent: s.error || s.source || ''})));
+$('saveskills').addEventListener('click', () => busy($('saveskills'), 'Syncing…', async () => {
+  const optional = Array.from($('skills').querySelectorAll('input:checked:not(:disabled)'),e=>e.value);
+  const res = await api('PUT','/api/skills',{optional});
+  if (res.error) { say($('skillmsg'),false,res.error); step(3,false,'Needs attention'); return; }
+  say($('skillmsg'),true,'Skills synced. Restart your assistant to use them.');
+  step(3,true,'Done');
 }));
 
 async function loadAutoUpdate() {
@@ -569,6 +543,10 @@ func handleUIConfig(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusOK, map[string]any{"saved": true, "apply_error": err.Error()})
 				return
 			}
+			if err := syncTokenBankSkills(cfg, detectAgentsForUI()); err != nil {
+				writeJSON(w, http.StatusOK, map[string]any{"saved": true, "apply_error": err.Error()})
+				return
+			}
 		} else if !cfg.ClaudeCodeTokenBank {
 			// Opting out must restore Claude's previous env.
 			if err := tokenbank.RemoveClaudeCode(); err != nil {
@@ -614,11 +592,27 @@ var loadTokenBankMCPs = func(cfg *config.UserConfig) {
 	}
 	var es []mcppkg.CatalogEntry
 	tokenBankOptional = map[string]bool{}
-	for _, m := range fetchTokenBankMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey) {
-		if m.ID == "" || m.URL == "" {
+	served := fetchTokenBankMCPs(cfg.TokenBankURL, cfg.TokenBankAPIKey)
+	// Keep the built-in policy current, so the page and the next install
+	// agree with TokenBank. A failed fetch keeps the stored one.
+	if served != nil {
+		if policy := builtinPolicy(served); !maps.Equal(policy, cfg.BuiltinMCPPolicy) {
+			cfg.BuiltinMCPPolicy = policy
+			if saved, err := config.LoadConfig(); err == nil {
+				saved.BuiltinMCPPolicy = policy
+				_ = config.SaveConfig(saved)
+			}
+		}
+	}
+	for _, m := range served {
+		if m.Builtin() {
 			continue
 		}
-		es = append(es, mcppkg.CatalogEntry{ID: m.ID, Name: m.Name, Description: m.Description, Type: "remote", URL: m.URL, Tools: m.Tools, Source: "tokenbank"})
+		e, err := tokenBankEntry(m)
+		if err != nil {
+			continue
+		}
+		es = append(es, e)
 		tokenBankOptional[m.ID] = m.Optional()
 	}
 	if len(es) == 0 {
@@ -672,7 +666,7 @@ func storedMCPValues(id string) (map[string]string, string) {
 // the env/URL each server needs and whether they are already set.
 func mcpCatalogRows(cfg *config.UserConfig) []mcpRow {
 	selected := map[string]bool{}
-	for _, id := range cfg.EffectiveMCP() {
+	for _, id := range cfg.InstalledMCP() {
 		selected[id] = true
 	}
 	tier := map[string]string{}
@@ -688,19 +682,17 @@ func mcpCatalogRows(cfg *config.UserConfig) []mcpRow {
 	var rows []mcpRow
 	for _, e := range mcppkg.Catalog() {
 		r := mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: tier[e.ID], Selected: selected[e.ID], URLRequired: e.URLRequired}
-		if e.URLRequired || len(e.RequiredEnv) > 0 {
-			env, url := storedMCPValues(e.ID)
-			if e.URLRequired {
-				r.URL = url
-			}
-			for _, spec := range e.RequiredEnv {
-				er := mcpEnvRow{Name: spec.Name, Description: spec.Description, Required: spec.Required, Secret: spec.Secret, Set: env[spec.Name] != ""}
-				if !spec.Secret {
-					er.Value = env[spec.Name]
-				}
-				r.Env = append(r.Env, er)
-			}
+		// TokenBank decides who gets the servers ywai ships: off hides the
+		// row, required locks it on, optional leaves it to the user.
+		switch cfg.BuiltinMCPPolicy[e.ID] {
+		case "off":
+			continue
+		case "required":
+			r.Source, r.Selected = "tokenbank", true
+		case "optional":
+			r.Source, r.Optional = "tokenbank", true
 		}
+		fillMCPValues(&r, e)
 		rows = append(rows, r)
 	}
 	optIn := map[string]bool{}
@@ -710,15 +702,47 @@ func mcpCatalogRows(cfg *config.UserConfig) []mcpRow {
 	for _, e := range mcppkg.RemoteEntries() {
 		// Required = always installed by setup/update; optional = user choice.
 		opt := tokenBankOptional[e.ID]
-		rows = append(rows, mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: "tokenbank", Selected: !opt || optIn[e.ID], Source: e.Source, Optional: opt})
+		r := mcpRow{ID: e.ID, Name: e.Name, Description: e.Description, Tier: "tokenbank", Selected: !opt || optIn[e.ID], Source: e.Source, Optional: opt}
+		fillMCPValues(&r, e)
+		rows = append(rows, r)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return rows
 }
 
+// fillMCPValues adds the URL and credential fields a server needs, with
+// whether each is already set. Secret values are never sent back.
+func fillMCPValues(r *mcpRow, e mcppkg.CatalogEntry) {
+	if !e.URLRequired && len(e.RequiredEnv) == 0 {
+		return
+	}
+	env, url := storedMCPValues(e.ID)
+	if e.URLRequired {
+		r.URL = url
+	}
+	for _, spec := range e.RequiredEnv {
+		er := mcpEnvRow{Name: spec.Name, Description: spec.Description, Required: spec.Required, Secret: spec.Secret, Set: env[spec.Name] != ""}
+		if !spec.Secret {
+			er.Value = env[spec.Name]
+		}
+		r.Env = append(r.Env, er)
+	}
+}
+
 type mcpValues struct {
 	Env map[string]string `json:"env"`
 	URL string            `json:"url"`
+}
+
+func mergeKeys(a, b map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(a)+len(b))
+	for k := range a {
+		out[k] = true
+	}
+	for k := range b {
+		out[k] = true
+	}
+	return out
 }
 
 // handleUIMCPs lists the catalog with each server's selection state; a PUT
@@ -748,6 +772,7 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			loadTokenBankMCPs(cfg)
 		}
 		want := map[string]bool{}
+		tbCreds := map[string]bool{}
 		optIn := []string{}
 		for _, id := range body.MCP {
 			id = strings.TrimSpace(id)
@@ -759,7 +784,12 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 				if tokenBankOptional[id] {
 					optIn = append(optIn, id)
 				}
-				continue // required ones are managed by setup/update
+				// Credentials are validated and written now (stored ones
+				// count); the selection itself is managed by setup/update.
+				if _, submitted := body.Config[id]; submitted || len(e.RequiredEnv) > 0 {
+					tbCreds[id] = true
+				}
+				continue
 			}
 			want[id] = true
 		}
@@ -780,7 +810,7 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			creds map[string]string
 		}
 		var installs []install
-		for id := range want {
+		for id := range mergeKeys(want, tbCreds) {
 			_, submitted := body.Config[id]
 			if wiredByYwai[id] || (current[id] && !submitted) {
 				continue
@@ -839,15 +869,15 @@ func handleUIMCPs(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		if optInChanged {
-			syncTokenBankMCPs(cfg, detectAgentsForUI(), false)
-		}
 		for _, in := range installs {
 			for _, a := range detectAgentsForUI() {
 				if err := installCatalogEntry(a, in.entry, in.url, in.creds); err != nil {
 					fmt.Printf("  [%s] Warning: install %s: %v\n", a.Name, in.entry.ID, err)
 				}
 			}
+		}
+		if optInChanged || len(tbCreds) > 0 {
+			syncTokenBankMCPs(cfg, detectAgentsForUI(), false)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 	default:
@@ -897,16 +927,61 @@ func handleUIBrowse(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleUISkills(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+	fail := func(status int, msg string) { writeJSON(w, status, map[string]any{"error": msg}) }
+	if r.Method != http.MethodGet && r.Method != http.MethodPut {
+		fail(405, "method not allowed")
 		return
 	}
-	names, err := skillsList()
+	cfg, err := config.LoadConfig()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		fail(500, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"skills": names, "total": len(names)})
+	catalog, err := skills.Catalog(cfg.TokenBankURL, cfg.TokenBankAPIKey)
+	if err != nil {
+		fail(502, err.Error())
+		return
+	}
+	names := make([]string, 0, len(catalog))
+	optional := map[string]bool{}
+	var chosen []string
+	for _, s := range catalog {
+		names = append(names, s.ID)
+		if s.Install == "optional" {
+			optional[s.ID] = true
+			if slices.Contains(cfg.TokenBankSkillsOptIn, s.ID) {
+				chosen = append(chosen, s.ID)
+			}
+		}
+	}
+	if r.Method == http.MethodGet {
+		writeJSON(w, 200, map[string]any{"skills": names, "total": len(names), "catalog": catalog, "optional": chosen})
+		return
+	}
+	var body struct {
+		Optional []string `json:"optional"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil || body.Optional == nil {
+		fail(400, "expected optional skill IDs")
+		return
+	}
+	for _, id := range body.Optional {
+		if !optional[id] {
+			fail(400, "unknown optional skill")
+			return
+		}
+		delete(optional, id)
+	}
+	cfg.TokenBankSkillsOptIn = body.Optional
+	if err := config.SaveConfig(cfg); err != nil {
+		fail(500, err.Error())
+		return
+	}
+	if err := syncTokenBankSkills(cfg, detectAgentsForUI()); err != nil {
+		fail(502, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"saved": true})
 }
 
 // handleUISkillSurface reports every skill copy OpenCode can load from the
@@ -957,19 +1032,6 @@ func handleUISkillSurfaceStandardize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"applied": true, "actions": plan})
-}
-
-// upstreamSkillsDir is swapped in tests so they never hit the network.
-var upstreamSkillsDir = skills.UpstreamSourceDir
-
-// handleUISkillUpstream reports the `ywai skills sync` dry-run per skill.
-// POST only so the Content-Type guard applies (it clones upstream repos).
-func handleUISkillUpstream(w http.ResponseWriter, r *http.Request) {
-	res := skills.SyncUpstream(upstreamSkillsDir(), nil, false)
-	if res == nil {
-		res = []skills.UpstreamResult{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": res})
 }
 
 // handleUIModels lists the TokenBank models for the default-model select.

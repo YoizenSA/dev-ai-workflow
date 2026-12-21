@@ -40,6 +40,6 @@ Reference for `code-review` step 3. Apply every lens to every changed file. Each
 - Caches: invalidation on write, unbounded growth, key collisions.
 
 ## Tests
-- Does a test fail if the new behaviour breaks? (See the `testing-expert` skill for assertion quality.)
+- Does a test fail if the new behaviour breaks? An assertion that only checks existence (`toBeDefined`, `Assert.NotNull`) passes on wrong data.
 - Error paths and boundaries from the lenses above: covered or not?
 - Tests changed to match new output: was the old expectation actually wrong?

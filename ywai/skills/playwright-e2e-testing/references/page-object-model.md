@@ -128,8 +128,9 @@ export const test = base.extend<TodoFixtures>({
 
   createTodo: async ({ page }, use) => {
     const create = async (title: string) => {
-      await page.fill('.new-todo', title);
-      await page.press('.new-todo', 'Enter');
+      const input = page.getByPlaceholder('What needs to be done?');
+      await input.fill(title);
+      await input.press('Enter');
     };
     await use(create);
   },

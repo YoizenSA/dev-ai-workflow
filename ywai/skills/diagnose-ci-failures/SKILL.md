@@ -1,113 +1,100 @@
 ---
 name: diagnose-ci-failures
-description: "Diagnose a failed CI run: pull logs, isolate the failing step, plan the fix. Trigger: CI red, check the pipeline."
+description: "Diagnose a failed Azure Pipelines or GitHub Actions run and plan the fix. Trigger: CI red, build failed, check the pipeline."
 ---
 
-# diagnose-ci-failures
+# Diagnose CI failures
 
-Programmatically diagnose CI failures for a PR and generate a plan to fix them.
+Find which step of a CI run failed, pull **only that step's log**, name the cause, and hand back a fix plan. The output is a plan for review, never code changes: a red pipeline is often an environment or flake problem, and editing code before knowing which wastes a round trip.
 
-## Overview
+## 1. Pick the CI system
 
-This skill provides a deterministic workflow to check CI status for a PR, extract failure logs, analyze errors, and create a plan (not code changes) to resolve issues. The output is always a plan document that can be reviewed before execution.
+Read `git remote get-url origin`:
 
-## Workflow
+| Remote contains | CI | Go to |
+|---|---|---|
+| `dev.azure.com` or `visualstudio.com` | Azure Pipelines | step 2a |
+| `github.com` | GitHub Actions | step 2b |
 
-### 1. Verify PR exists for current branch
+Anything else: say which CI you found and stop.
 
-Get the current branch and check if a PR exists:
+## 2a. Azure Pipelines
 
-```bash
-# Get current branch
-git branch --show-current
+Needs `curl` and `jq`. Auth comes from the same PAT the `ado` skill uses: `AZURE_DEVOPS_PAT` (or `ado show` to check it is set). Never print it; pass it through the environment. `ORG` and `PROJECT` come from the remote URL (`https://dev.azure.com/<ORG>/<PROJECT>/_git/<repo>`).
 
-# Check for PR
-GH_PAGER=cat gh pr view <branch-name> --json number,title,url,state
-```
-
-If no PR exists, inform the user and offer to create one using the `create-pr` skill.
-
-### 2. Check CI status
-
-Fetch the status of all CI checks:
+**Find the build.** A PR build runs on `refs/pull/<prId>/merge`; a branch build on `refs/heads/<branch>`. Get the PR id with `ado pr list` (or the user gives it), then:
 
 ```bash
-GH_PAGER=cat gh pr view <branch-name> --json statusCheckRollup
+curl -sf -u ":$AZURE_DEVOPS_PAT" -G \
+  "https://dev.azure.com/$ORG/$PROJECT/_apis/build/builds" \
+  --data-urlencode "branchName=refs/pull/$PR/merge" --data-urlencode '$top=5' \
+  --data-urlencode "api-version=7.1" \
+  | jq -r '.value[] | [.id, .definition.name, .status, (.result // "-"), .startTime] | @tsv'
 ```
 
-Parse the output to identify:
-- Completed checks vs. in-progress checks
-- Successful checks
-- Failed checks with their names and details URLs
+No PR yet: use `branchName=refs/heads/$(git branch --show-current)`. Take the newest build (first row). Still running: report which jobs already failed, which are pending, and suggest waiting.
 
-If CI is still running, inform the user which checks have already failed or passed, highlight the checks that are still running, and suggest waiting for completion before diagnosis.
-
-### 3. Extract failure logs
-
-For each failed check, pull the logs using the run ID from the status check:
+**Find the failed step.** The timeline lists every stage, job and task with its result and log id:
 
 ```bash
-GH_PAGER=cat gh run view <run-id> --log-failed
+curl -sf -u ":$AZURE_DEVOPS_PAT" \
+  "https://dev.azure.com/$ORG/$PROJECT/_apis/build/builds/$BUILD/timeline?api-version=7.1" \
+  | jq -r '.records[] | select(.result=="failed" or .result=="abandoned" or .result=="canceled")
+      | [.type, .name, .result, (.log.id // "-"), (.issues // [] | map(.message) | join(" | "))] | @tsv'
 ```
 
-Focus on extracting:
-- Error messages and their locations (file paths, line numbers)
-- Compilation errors (unused imports, type mismatches, etc.)
-- Linting/clippy errors with specific lint names
-- Test failure messages and stack traces
-- Build failures and their root causes
+Read the `issues` column first; it often names the cause outright. Where to look:
 
-### 4. Categorize errors
+- A **Task** that `failed` with a log id: its log has the real output. Pull it (below).
+- A **Job** or **Phase** whose issues carry an agent error (`No space left on device`, `lost communication with the server`, a timeout) while its tasks are `abandoned`: the agent died, not the code. That is an infra cause; there is nothing in the task logs to find.
+- A Stage that only says `failed`: it is reporting a child. Look at its jobs.
 
-Group errors by type:
-- **Formatting issues**: `cargo fmt` failures
-- **Linting issues**: `cargo clippy` warnings/errors
-- **Compilation errors**: Type errors, missing imports, signature mismatches
-- **Test failures**: Failing tests with their names and failure reasons
-- **Platform-specific issues**: WASM, Linux, macOS, Windows-specific failures
+**Pull only that log**, to a file, and read the tail:
 
-### 5. Generate fix plan
-
-Create a plan document (using `create_plan` tool) with:
-- **Problem Statement**: Summary of failing checks
-- **Current State**: What errors were found and where
-- **Proposed Changes**: Specific fixes needed for each error category
-- **Validation Steps**: Commands to verify fixes (fmt, clippy, tests, presubmit)
-
-The plan should reference the `fix-errors` skill for detailed guidance on resolving specific error types.
-
-## Important Notes
-
-- **GitHub CLI paging**: Set `GH_PAGER=cat` on every `gh` invocation. The GitHub CLI does not support `--no-pager` as a global option; `GH_PAGER` and `PAGER` are its documented paging controls
-- **Always create a plan first**: Never make code changes directly. Generate a plan for user review
-- **Check test status in CI**: Even if tests fail locally, verify they passed in CI before flagging as issues
-- **Unrelated test failures**: If tests passed in CI but fail locally, they may be environment-specific or flaky
-- **Multiple error types**: Fix one category at a time (e.g., all clippy errors before tests)
-- **Cross-reference fix-errors skill**: For detailed error resolution strategies, use the `fix-errors` skill
-
-## Common CI Check Names
-
-- `Formatting + Clippy (MacOS)`
-- `Formatting + Clippy (Linux)`
-- `Run MacOS tests`
-- `Run Linux tests`
-- `Run Windows tests`
-- `Check CI results` (summary check)
-- `WASM build`
-
-## Example Commands
-
-**Get PR status with details:**
 ```bash
-GH_PAGER=cat gh pr view --json number,title,state,statusCheckRollup
+curl -sf -u ":$AZURE_DEVOPS_PAT" \
+  "https://dev.azure.com/$ORG/$PROJECT/_apis/build/builds/$BUILD/logs/$LOG_ID?api-version=7.1" \
+  -o "${TMPDIR:-/tmp}/ci-$BUILD-$LOG_ID.log"
+grep -n -iE "error|failed|exception|##\[error\]" "${TMPDIR:-/tmp}/ci-$BUILD-$LOG_ID.log" | tail -40
 ```
 
-**Get logs from specific failed run:**
+A `401` or `203` means the PAT is missing or lacks *Build (Read)*: say so and stop; do not retry.
+
+## 2b. GitHub Actions
+
+Set `GH_PAGER=cat` on every `gh` call.
+
 ```bash
-GH_PAGER=cat gh run view 12345678 --log-failed
+GH_PAGER=cat gh pr view --json number,url,statusCheckRollup     # checks and their run URLs
+GH_PAGER=cat gh run view <run-id> --log-failed > "${TMPDIR:-/tmp}/ci-<run-id>.log"
 ```
 
-**Check for specific error in logs:**
-```bash
-GH_PAGER=cat gh run view 12345678 --log-failed 2>&1 | grep -A 5 "error:"
-```
+No PR for the branch: `gh run list --branch "$(git branch --show-current)" --limit 5`.
+
+## 3. Name the cause
+
+Classify each failed step before planning. The class decides the fix:
+
+| Class | Typical signal (.NET / Node / Angular) | Fix lives in |
+|---|---|---|
+| Compile / type | `error CS1061`, `TS2339`, `NG8001`, `Cannot find module` | Code |
+| Test | `Failed!  - Failed: 2`, `● suite › test`, `Expected … Received` | Code or test |
+| Lint / format | `eslint`, `prettier --check`, `dotnet format --verify-no-changes` | Code (mechanical) |
+| Dependency / restore | `NU1101`, `npm ERR! ERESOLVE`, `404 Not Found` from a feed | Lockfile or feed config |
+| Infra / environment | agent out of disk, timeout, `docker: command not found`, expired service connection, ACR/Helm auth | Pipeline or agent, not code |
+| Flaky | passes on re-run, timing-dependent assertion, port in use | Test isolation |
+
+Before calling something a code defect, check it is not infra or flaky: did the same step pass on the previous run of `main`, and does it reproduce locally with the same command?
+
+## 4. Plan the fix
+
+Report, per failed step:
+
+- **What failed**: pipeline, stage/job/task (or workflow/job/step), build link.
+- **Evidence**: the 3–10 log lines that carry the error, with the log file path. Never paste the whole log.
+- **Cause**: the class from step 3 and the one-sentence reason.
+- **Fix**: the change, the file it lands in, and the local command that proves it (`dotnet test`, `npm run lint`, `ng build`).
+
+Order: infra and dependency first (they mask everything after them), then compile, then tests, then lint.
+
+Do not edit code, re-queue the pipeline, or push until the user approves the plan. When they do and there is no PR yet, create it with the `ado` skill (`ado pr create`) on Azure DevOps, or `gh pr create` on GitHub.

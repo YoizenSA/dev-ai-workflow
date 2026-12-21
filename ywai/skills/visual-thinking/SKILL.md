@@ -1,6 +1,6 @@
 ---
 name: visual-thinking
-description: "Turn an idea, change or decision into a visual HTML canvas with Mermaid diagrams. Trigger: visualizá esto, canvas."
+description: "Render an idea, change or decision as an HTML canvas of Mermaid diagrams. Trigger: visualizá esto, visualize this, canvas."
 ---
 
 # Visual Thinking
@@ -29,8 +29,7 @@ Compress the discussion into its skeleton: topic, what is settled, what is open,
 Pick blocks from [references/diagrams.md](references/diagrams.md):
 
 - **Idea map** — the overview: parts and how they relate.
-- **Before / After** — current state vs proposed state, side by side. Add an explicit **Delta** list when the change needs it (Added / Removed / Changed).
-- **Delta** — the explicit diff under Before / After (or standalone when no diagrams fit).
+- **Before / After** — current state vs proposed state, side by side, with an optional **Delta** list (Added / Removed / Changed). The Delta list also stands alone when no diagram fits.
 - **Options** — alternatives in competition, trade-offs, one recommendation.
 - **Decision tree** — what is settled, what is open, what unlocks what.
 - **Sequence** — who calls whom, in what order, how many round-trips.
@@ -42,4 +41,4 @@ Fill [assets/canvas-template.html](assets/canvas-template.html) following the co
 
 ### 4. Feed back
 
-Ask which branch to work next. When a decision lands, offer to re-render with a fresh timestamp — never edit diagrams in place. If the plan is worth stress-testing, offer the grilling skill. If a rejected option carries a load-bearing reason, offer an ADR.
+Ask which branch to work next. When a decision lands, offer to re-render with a fresh timestamp — never edit diagrams in place. If the plan is worth stress-testing, offer the grilling skill. If a rejected option carries a load-bearing reason, offer an ADR (`documentation-and-adrs` skill).

@@ -15,12 +15,6 @@ El campo **Trigger** viene del `description:` de cada `SKILL.md`. Es lo que el m
 
 ## Frontend
 
-### angular
-
-**Trigger:** components, signals, inject, zoneless, forms, validation, lazy loading, file placement
-
-Patrones de Angular: dónde va cada archivo, cuándo usar signals, formularios y validación, carga diferida.
-
 ### yz-ui
 
 **Trigger:** componentes Yoizen UI, estilos, colores, tipografía, polish de frontend Angular
@@ -29,23 +23,11 @@ El design system de Yoizen: componentes, tokens de color, tipografía.
 
 ## Testing
 
-### typescript
-
-**Trigger:** escribir tipos, interfaces o generics en TypeScript
-
-Patrones estrictos: const types, interfaces planas, nada de `any`, type guards.
-
 ### tdd
 
 **Trigger:** desarrollo test-first, TDD
 
 El loop de TDD sobre un vertical slice por vez: rojo → verde → refactor. Nunca refactorizar en rojo.
-
-### testing-expert
-
-**Trigger:** auditar calidad de tests
-
-Inspecciona fuerza de las aserciones, huecos de cobertura, y tests que pasan mientras la feature está rota.
 
 ### playwright-e2e-testing
 
@@ -167,25 +149,21 @@ Diseñar docs que reducen carga cognitiva: la respuesta primero, divulgación pr
 
 Convierte Word, PPT, Excel, ODT, RTF, EPUB, CSV y PDF a Markdown con el CLI `npx @firecrawl/anydoc` (vendorizada de [firecrawl/anydoc](https://github.com/firecrawl/anydoc), MIT). Para documentos grandes escribe a archivo con `-o` y lee por partes.
 
-### adr-skill
+### documentation-and-adrs
 
-**Trigger:** proponer/actualizar/aceptar/deprecar un ADR, inicializar la carpeta adr
+**Origen:** skills.sh, `addyosmani/agent-skills` (se instala con `npx skills add`).
 
-Escribir y mantener Architecture Decision Records.
+Decisiones de arquitectura (ADRs) y documentación del código: cuándo escribir un ADR, su estructura y cómo mantener la documentación al día.
 
-### writing-great-skills
+### writing-for-agents
 
-**Trigger:** escribir o editar una skill
+**Origen:** skills.sh, `mattpocock/skills` (se instala con `npx skills add`). Antes se llamaba `writing-great-skills`.
 
-Los principios que hacen que una skill sea predecible.
+**Trigger:** crear o editar una skill, AGENTS.md o CLAUDE.md
+
+Cómo escribir documentos que un agente sigue de forma predecible.
 
 ## Meta
-
-### learn-ywai
-
-**Trigger:** ywai mcp, ywai setup, `/learn-ywai`, aprender ywai, cómo funciona ywai
-
-Operar ywai (setup, update, prender/apagar MCP, doctor, ui) y enseñarlo a partir de la documentación oficial, una página por turno.
 
 ### workflow-retro
 

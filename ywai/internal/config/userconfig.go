@@ -4,17 +4,27 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
 
 // DefaultMCPs are the MCP servers ywai installs when the user has not chosen
 // their own set (Q5): persistent memory, repo context graph, and library docs.
-var DefaultMCPs = []string{"engram", "trail", "context7", "browse"}
+var DefaultMCPs = []string{"engram", "trail", "browse"}
 
-// OptInMCPs are the MCP servers setup offers as an explicit choice. They are
-// never installed silently; `mcp add` or the UI turn them on.
-var OptInMCPs = []string{"jam", "chrome-devtools"}
+// OptInMCPs are the built-in MCP servers setup offers as an explicit choice.
+// Empty since the public servers moved to TokenBank, which marks them
+// optional; `mcp add` or the UI turn those on.
+var OptInMCPs = []string{}
+
+// MigratedToTokenBankMCPs left the built-in catalog on 2026-12-21; TokenBank
+// serves them now. Older ywai wrote them into agent configs, so cleanup and
+// uninstall still treat them as ywai's.
+var MigratedToTokenBankMCPs = []string{
+	"context7", "microsoft-learn", "meta-devtools", "chrome-devtools", "jam", "playwright",
+	"github", "postgres", "brave-search", "mysql", "codemod",
+}
 
 // UserConfig is the single ywai configuration file (~/.ywai/config.yaml).
 // After the simplification it carries only what setup/ui need: TokenBank
@@ -48,6 +58,12 @@ type UserConfig struct {
 
 	// TokenBankMCPsOptIn are the optional TokenBank MCP ids the user chose.
 	TokenBankMCPsOptIn []string `yaml:"tokenbank_mcps_optin,omitempty" json:"tokenbank_mcps_optin,omitempty"`
+	// BuiltinMCPPolicy is TokenBank's last word on the MCP servers ywai ships
+	// (engram, trail, browse): id -> required|optional|off. Absent ids keep
+	// the built-in behaviour; offline runs reuse the last policy seen.
+	BuiltinMCPPolicy map[string]string `yaml:"tokenbank_builtin_mcps,omitempty" json:"tokenbank_builtin_mcps,omitempty"`
+	// TokenBankSkillsOptIn are the optional TokenBank skill ids the user chose.
+	TokenBankSkillsOptIn []string `yaml:"tokenbank_skills_optin,omitempty" json:"tokenbank_skills_optin,omitempty"`
 
 	// AutoUpdate schedules a daily `ywai update --auto`. nil means on.
 	AutoUpdate *bool `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
@@ -61,26 +77,28 @@ func (c *UserConfig) AutoUpdateEnabled() bool {
 // userConfigYAML is UserConfig's on-disk shape: MCP is a pointer so a nil
 // selection is omitted while an empty one is written.
 type userConfigYAML struct {
-	Agents              []string  `yaml:"agents,omitempty"`
-	MCP                 *[]string `yaml:"mcp,omitempty"`
-	TokenBankURL        string    `yaml:"tokenbank_url,omitempty"`
-	TokenBankAPIKey     string    `yaml:"tokenbank_api_key,omitempty"`
-	ClaudeCodeTokenBank bool      `yaml:"claude_code_tokenbank,omitempty"`
-	DefaultModel        string    `yaml:"default_model,omitempty"`
-	TokenBankMCPs       []string  `yaml:"tokenbank_mcps,omitempty"`
-	TokenBankMCPsOptIn  []string  `yaml:"tokenbank_mcps_optin,omitempty"`
-	AutoUpdate          *bool     `yaml:"auto_update,omitempty"`
+	Agents               []string  `yaml:"agents,omitempty"`
+	MCP                  *[]string `yaml:"mcp,omitempty"`
+	TokenBankURL         string    `yaml:"tokenbank_url,omitempty"`
+	TokenBankAPIKey      string    `yaml:"tokenbank_api_key,omitempty"`
+	ClaudeCodeTokenBank  bool      `yaml:"claude_code_tokenbank,omitempty"`
+	DefaultModel         string    `yaml:"default_model,omitempty"`
+	TokenBankMCPs        []string  `yaml:"tokenbank_mcps,omitempty"`
+	TokenBankMCPsOptIn   []string  `yaml:"tokenbank_mcps_optin,omitempty"`
+	TokenBankSkillsOptIn []string  `yaml:"tokenbank_skills_optin,omitempty"`
+	AutoUpdate           *bool     `yaml:"auto_update,omitempty"`
 }
 
 // MarshalYAML implements yaml.Marshaler.
 func (c UserConfig) MarshalYAML() (any, error) {
 	out := userConfigYAML{
 		Agents: c.Agents, TokenBankURL: c.TokenBankURL, TokenBankAPIKey: c.TokenBankAPIKey,
-		ClaudeCodeTokenBank: c.ClaudeCodeTokenBank,
-		DefaultModel:        c.DefaultModel,
-		TokenBankMCPs:       c.TokenBankMCPs,
-		TokenBankMCPsOptIn:  c.TokenBankMCPsOptIn,
-		AutoUpdate:          c.AutoUpdate,
+		ClaudeCodeTokenBank:  c.ClaudeCodeTokenBank,
+		DefaultModel:         c.DefaultModel,
+		TokenBankMCPs:        c.TokenBankMCPs,
+		TokenBankMCPsOptIn:   c.TokenBankMCPsOptIn,
+		TokenBankSkillsOptIn: c.TokenBankSkillsOptIn,
+		AutoUpdate:           c.AutoUpdate,
 	}
 	if c.MCP != nil {
 		mcp := c.MCP
@@ -97,11 +115,12 @@ func (c *UserConfig) UnmarshalYAML(node *yaml.Node) error {
 	}
 	*c = UserConfig{
 		Agents: in.Agents, TokenBankURL: in.TokenBankURL, TokenBankAPIKey: in.TokenBankAPIKey,
-		ClaudeCodeTokenBank: in.ClaudeCodeTokenBank,
-		DefaultModel:        in.DefaultModel,
-		TokenBankMCPs:       in.TokenBankMCPs,
-		TokenBankMCPsOptIn:  in.TokenBankMCPsOptIn,
-		AutoUpdate:          in.AutoUpdate,
+		ClaudeCodeTokenBank:  in.ClaudeCodeTokenBank,
+		DefaultModel:         in.DefaultModel,
+		TokenBankMCPs:        in.TokenBankMCPs,
+		TokenBankMCPsOptIn:   in.TokenBankMCPsOptIn,
+		TokenBankSkillsOptIn: in.TokenBankSkillsOptIn,
+		AutoUpdate:           in.AutoUpdate,
 	}
 	if in.MCP != nil {
 		c.MCP = append([]string{}, (*in.MCP)...)
@@ -116,6 +135,34 @@ func (c *UserConfig) EffectiveMCP() []string {
 		return append([]string{}, c.MCP...)
 	}
 	return append([]string(nil), DefaultMCPs...)
+}
+
+// InstalledMCP is EffectiveMCP after TokenBank's policy for the built-in
+// servers: required adds the id, off drops it, optional keeps it only when
+// the user's own list names it (the defaults do not count).
+func (c *UserConfig) InstalledMCP() []string {
+	ids := c.EffectiveMCP()
+	if c == nil || len(c.BuiltinMCPPolicy) == 0 {
+		return ids
+	}
+	out := make([]string, 0, len(ids)+len(DefaultMCPs))
+	for _, id := range ids {
+		switch c.BuiltinMCPPolicy[id] {
+		case "off":
+			continue
+		case "optional":
+			if c.MCP == nil {
+				continue
+			}
+		}
+		out = append(out, id)
+	}
+	for _, id := range DefaultMCPs {
+		if c.BuiltinMCPPolicy[id] == "required" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // ConfigPath returns the path to the user config file

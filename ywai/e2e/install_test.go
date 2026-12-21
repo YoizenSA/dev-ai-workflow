@@ -23,13 +23,13 @@ func withFakeAgent(t *testing.T) {
 	t.Setenv("PATH", tempDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func TestInstallDryRunShowsAllSkills(t *testing.T) {
+func TestInstallDryRunShowsTokenBankSkills(t *testing.T) {
 	withFakeAgent(t)
 	bin := buildBinary(t)
 	out := runYwai(t, bin, "install", "--dry-run")
 
-	if !strings.Contains(out, "Copying ywai extra skills") {
-		t.Errorf("expected 'Copying ywai extra skills', got: %s", out)
+	if !strings.Contains(out, "Synchronizing TokenBank skills") {
+		t.Errorf("expected 'Synchronizing TokenBank skills', got: %s", out)
 	}
 }
 

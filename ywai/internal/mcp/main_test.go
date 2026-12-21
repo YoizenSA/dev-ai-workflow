@@ -22,6 +22,8 @@ import (
 
 func TestMain(m *testing.M) {
 	_, cleanup := testsandbox.Isolate("ywai-mcp-test-home")
+	// Servers that moved to TokenBank resolve through the fixture.
+	SetRemoteEntries(TokenBankFixture())
 	code := m.Run()
 	cleanup()
 	os.Exit(code)

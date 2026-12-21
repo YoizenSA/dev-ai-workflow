@@ -120,8 +120,8 @@ await Promise.all([
   page.locator('.submit').click()
 ]);
 
-// Wait for network idle (use sparingly)
-await page.waitForLoadState('networkidle');
+// Not networkidle: Playwright discourages it (polling and websockets keep the
+// network busy). Wait for the response or the element you depend on.
 ```
 
 ### 6. Navigation Waiting
@@ -133,7 +133,6 @@ await page.waitForLoadState('domcontentloaded');
 
 // Wait for specific load state
 await page.waitForLoadState('load'); // All resources loaded
-await page.waitForLoadState('networkidle'); // No network for 500ms
 
 // Wait for URL change
 await page.waitForURL('**/dashboard');
@@ -280,7 +279,6 @@ test.describe('Feature with proper waiting', () => {
 
 ## References
 
-- [Detailed patterns and implementation](waiting-patterns.md) — the mistakes that survive a first fix: polling too fast, the cases where a fixed timeout genuinely is correct, domain-specific helpers, and how to debug a wait that never resolves. Open it when a test is still flaky after applying the patterns above.
 - [Playwright Auto-waiting](https://playwright.dev/docs/actionability)
 - [Playwright Assertions](https://playwright.dev/docs/test-assertions)
 - [Playwright Events](https://playwright.dev/docs/events)

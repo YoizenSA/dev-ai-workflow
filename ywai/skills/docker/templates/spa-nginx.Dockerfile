@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Angular/React SPA served by nginx-unprivileged — hardened multi-stage build.
-# ADAPT: Node major must match package.json "engines"; resolve <digest> per SKILL.md "Digest Pinning".
+# ADAPT: Node major must match package.json "engines"; resolve <digest> per SKILL.md Hard Rule 2.
 ARG NODE_IMAGE=node:24-alpine@sha256:<digest>
 
 FROM ${NODE_IMAGE} AS build

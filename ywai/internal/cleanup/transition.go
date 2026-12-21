@@ -37,6 +37,8 @@ var allowedConfigKeys = []string{
 	"default_model",
 	"tokenbank_mcps",
 	"tokenbank_mcps_optin",
+	"tokenbank_builtin_mcps",
+	"tokenbank_skills_optin",
 	"auto_update",
 }
 

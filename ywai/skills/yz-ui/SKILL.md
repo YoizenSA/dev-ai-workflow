@@ -1,6 +1,6 @@
 ---
 name: yz-ui
-description: "Yoizen UI design system. Trigger: Yoizen UI components, styling, colors, typography, Angular frontend polish."
+description: "Yoizen UI design system. Trigger: Yoizen UI components, styling, colors, typography, frontend polish."
 license: Apache-2.0
 ---
 
@@ -15,21 +15,20 @@ license: Apache-2.0
 
 These are the **mandatory UI norms for every Yoizen frontend** — existing repos and new ones alike. The skill is self-contained: tokens, themes, patterns, and copyable artifacts live in `assets/`. If a project's visuals deviate, the project is wrong, not the norm — correct it with the checklist. Never imitate a legacy project's existing look.
 
-**How to apply it to any project:** copy the canonical artifacts from `assets/`. `palette.css` (tokens, dark + light) and `base.css` go in **verbatim** (brand truth). The component CSS (`buttons/forms/table/modal/components/shell`) and the behavioral primitives (modal/anchored directives, `yd-select`, `yd-date` calendar, toasts) are copied and **wired/renamed to the project's components**. A brand-new app comes out identical — colors, dark/light, animations, tooltips, calendar, responsive — without re-deriving the design.
+**How to apply it to any project:** copy the canonical artifacts from `assets/`. `palette.css` (tokens, dark + light) and `base.css` go in **verbatim** (brand truth). The component CSS (`buttons/forms/table/modal/components/shell`) and the behavioral primitives (Angular: modal/anchored directives, `yd-select`, `yd-date` calendar, toasts) are copied and **wired/renamed to the project's components**. A brand-new app comes out identical — colors, dark/light, animations, tooltips, calendar, responsive — without re-deriving the design.
 
 ## References — read the one the task needs
 
 | File | Read it when |
 |------|--------------|
-| [references/patterns.md](references/patterns.md) | Building or correcting a specific element. The 14 signature patterns (background, buttons, alerts, toasts, loading, modals, rail, tooltips, selects/date, shell, tables, diff) with their hard-won gotchas. The checklist below points here by number. |
+| [references/patterns.md](references/patterns.md) | Building or correcting a specific element. The 14 signature patterns (background, buttons, alerts, toasts, loading, modals, rail, tooltips, selects/date, shell, tables, diff) with their hard-won gotchas, plus **Motion details** (press, origin, easing, tooltip timing). The checklist below points here by number. |
 | [references/theming.md](references/theming.md) | Touching the palette, adding a semantic color, or a role that looks wrong in one theme. Token families, the hue/luminosity rule, glass hierarchy, colored shadows. |
+| [references/angular.md](references/angular.md) | The project is Angular: version and upgrade policy, component rules, Lucide setup, performance. |
 | [references/assets.md](references/assets.md) | You need the file on disk: brand logos, the CSS bundle, the TypeScript primitives. |
 
 ## Tech Stack Norms
 
-Yoizen frontends are **Angular** (standalone components) — **never React/JSX**.
-
-**MANDATORY: latest stable Angular major.** Check `ng version` / `package.json`; if behind, upgrading is part of the work — one major at a time, per `https://angular.dev/update-guide`. Run bare `ng update` first to see everything updatable, and bump the Angular packages **together with their peers** (`@angular/cdk`/Material, `lucide-angular`, …) in the same major step — `ng update @angular/core @angular/cli` alone leaves peers on the old major (peer-dep conflicts). **Never `--force`** (it installs incompatible peers). Commit before each major; `ng update` runs migration schematics, so review the diff and run the app after each step. New code uses zoneless change detection, signals (`input()`/`output()`/`computed()`), and native control flow (`@if`/`@for`/`@defer`). Never `*ngIf`/`*ngFor`, `@Input()`/`@Output()` decorators, or NgModules.
+Yoizen frontends are **Angular**. **On an Angular project, read [references/angular.md](references/angular.md)** before writing code: version policy, component rules, Lucide setup, performance. The design rules in this file apply to any stack.
 
 Detect the styling approach before writing styles:
 
@@ -72,14 +71,14 @@ Audit a screen against this. Each item names the pattern in [references/patterns
 
 1. Flat background → ambient gradient stack (#1).
 2. Off-brand hexes / muddy grays / default browser blues, **a role whose hue jumps between dark↔light**, or accents so saturated they read **neon** → realign to brand tokens (Token Rules).
-3. Buttons without lift/glow, abrupt color-only hover, or a soft variant washing out in light → #2.
+3. Buttons without lift/glow, no press feedback, abrupt color-only hover, or a soft variant washing out in light → #2 + Motion details.
 4. Harsh `1px solid #ccc` + flat `0 1px 2px` shadow → `--panel-border`/`-strong` + `--shadow-glass` / `.glass`. A **colour-tinted shadow** that leaves a halo over white → token that goes neutral in light (theming).
 5. Arbitrary paddings/margins → `--space-*` tokens.
 6. No type hierarchy → title 600–700 / body / muted via `--text`/`--text-soft`/`--text-muted`/`--text-faint` + type scale.
 7. Mixed corner radii → `--radius-sm/md/lg`; pills for badges and (dark) buttons.
 8. Raw red/green state text → soft+border alerts/pills (#5).
 9. Missing focus styles, or contrast < 4.5:1 **in either theme** → global focus ring (#4) + fix contrast.
-10. No transitions / janky / `transition: all` / keyframes without a `prefers-reduced-motion` guard → 140–150ms ease, named properties, guard **every** keyframe (#2).
+10. No transitions / janky / `transition: all` / popovers growing from `scale(0)` or from the wrong origin / keyframes without a `prefers-reduced-motion` guard → named properties, `var(--ease-out)`, guard **every** keyframe (#2 + Motion details).
 11. Blank divs while loading, or toolbar disabled to signal loading → spinner/skeleton, controls stay interactive (#7).
 12. Emojis / mixed icon sets / hardcoded icon colors / odd sizes → Lucide 16/20/24 via `currentColor` (Iconography).
 13. `backdrop-filter` without `-webkit-`, or dark theme missing `color-scheme: dark` → add both.
@@ -88,8 +87,22 @@ Audit a screen against this. Each item names the pattern in [references/patterns
 16. Native `title`, icon-only control with no hover hint, a tooltip that's the **only** carrier of an error, or a tip **echoing already-visible text** → `[data-tip]` + `aria-label` (#10).
 17. Raw `<select>`/`<input type=date>` OS chrome → themed `yd-select`/`yd-date` (#11).
 18. Fixed-width layout / horizontal table scroll / sidebar not collapsing on mobile → #12.
+19. No clear focal point (three things compete for attention), uniform density, or every gap the same size → one primary element per view, the primary action visually dominant, tighter spacing inside a group than between groups.
+20. Vague or technical copy: "Error", "Submit", "Something went wrong", raw exception text, inconsistent tone → labels name the action ("Guardar cambios"), errors say what happened and what to do next, one voice across the app.
+21. A blank screen when there is no data, or the same message for "no data yet", "no results for this filter" and "failed to load" → an empty state per case: what it is, why it is empty, and the action that fills it (a 24px Lucide icon, one line, one button).
 
-Correct at the token level first (palette/base), then per-component — a fixed palette improves every screen at once. **The audit is done only when all 18 items have been checked against the screen** — not the first few that obviously match.
+Correct at the token level first (palette/base), then per-component — a fixed palette improves every screen at once. **The audit is done only when all 21 items have been checked against the screen** — not the first few that obviously match.
+
+## Verify on screen
+
+The checklist is audited on the **rendered** screen, not by reading code: tokens can be right and the screen still wrong.
+
+1. Run the app and open the screen with Playwright (or the browser tool you have).
+2. Capture it at **390px** and **1300px** wide, in **both themes**. Save the files to disk (OS temp dir) and cite their paths; do not paste images into the conversation.
+3. Walk the 21 checklist items against the captures, then fix and capture again.
+4. Done means: no horizontal scroll at 390px, all 21 items checked, and the paths of the final captures in your report.
+
+If the app cannot be run, say so and list the items you could only check in code.
 
 ## CSS Architecture (pure-CSS projects)
 
@@ -107,25 +120,14 @@ Copy the canonical files from `assets/` and import them once from `styles.css`, 
 /* feature-specific styles stay under ./app/features/<feature>/ */
 ```
 
+**Paint cost:** animate only `transform`/`opacity` (compositor-only), and keep the ambient glow a fixed `body::before` (not `background-attachment: fixed`) to avoid full repaints on scroll.
+
 ## Iconography
 
-**Mandatory icon set: [Lucide](https://lucide.dev) (`lucide-angular`)** — uniform 2px-stroke outline icons. One set per app; never mix libraries or use emojis/ad-hoc SVGs when a Lucide icon exists.
+**Mandatory icon set: [Lucide](https://lucide.dev)** (`lucide-angular` on Angular, setup in [references/angular.md](references/angular.md)) — uniform 2px-stroke outline icons. One set per app; never mix libraries or use emojis/ad-hoc SVGs when a Lucide icon exists.
 
-```ts
-import { LucideAngularModule, Search } from 'lucide-angular';
-@Component({ imports: [LucideAngularModule], template: `<lucide-icon [img]="SearchIcon" [size]="20" />` })
-export class MyComponent { protected readonly SearchIcon = Search; }
-```
 
 - **Sizes**: 16 inline/inputs · 20 buttons & nav (default) · 24 page headers & empty states. No other sizes.
 - **Stroke**: default `stroke-width: 2`; never mix widths or outline/filled.
 - **Color**: inherit `currentColor` — never hardcode. Semantic icons take the semantic token; interactive icons follow their button/link color.
 - **Icon-only buttons**: circular, bordered, with hover (`.btn-icon` in `buttons.css`, or `.icon-act` for inline row actions in `components.css`) + an `aria-label`.
-
-## Performance
-
-- **Change detection**: `ChangeDetectionStrategy.OnPush` on every component, zoneless app. Derive view state with `computed()`; don't recompute in the template.
-- **Lists**: `@for` **must** declare `track` (stable id) so rows aren't re-created.
-- **Routing**: lazy-load feature routes with `loadComponent`; defer heavy/below-the-fold blocks with `@defer`.
-- **Data at scale**: paginate + filter **server-side** for growing lists; **debounce** search (~300ms) before querying.
-- **CSS**: prefer `transform`/`opacity` (compositor-only); keep the ambient glow a fixed `body::before` (not `background-attachment: fixed`) to avoid full repaints on scroll.

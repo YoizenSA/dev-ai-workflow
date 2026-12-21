@@ -6,7 +6,7 @@
 test('popup handling', async ({ page, context }) => {
   // Listen for new page
   const popupPromise = context.waitForEvent('page');
-  await page.click('a[target="_blank"]');
+  await page.getByRole('link', { name: 'Open in new window' }).click();
   const popup = await popupPromise;
 
   await popup.waitForLoadState();
@@ -21,17 +21,14 @@ test('popup handling', async ({ page, context }) => {
 test('handle optional elements', async ({ page }) => {
   await page.goto('/');
 
-  // Close modal if present
-  const modal = page.locator('.modal');
-  if (await modal.isVisible()) {
-    await page.click('.modal .close-button');
-  }
-
-  // Or use count
-  const cookieBanner = page.locator('.cookie-banner');
-  if ((await cookieBanner.count()) > 0) {
-    await page.click('.accept-cookies');
-  }
+  // An overlay that may appear at any time: let Playwright dismiss it
+  // whenever it blocks an action, instead of a racy isVisible() check
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Accept cookies' }),
+    async (accept) => { await accept.click(); },
+  );
+  // isVisible() does not wait: an if on it races the page. Use it only for
+  // something already settled by a previous assertion.
 });
 ```
 
@@ -47,9 +44,9 @@ const testCases = [
 for (const { input, expected } of testCases) {
   test(`transforms "${input}" to "${expected}"`, async ({ page }) => {
     await page.goto('/transform');
-    await page.fill('input', input);
-    await page.click('button');
-    await expect(page.locator('.result')).toHaveText(expected);
+    await page.getByLabel('Text').fill(input);
+    await page.getByRole('button', { name: 'Transform' }).click();
+    await expect(page.getByTestId('result')).toHaveText(expected);
   });
 }
 ```

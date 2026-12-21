@@ -10,7 +10,7 @@ import (
 	agentprofiles "github.com/Yoizen/dev-ai-workflow/ywai/internal/agents"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/config"
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/gentlai"
-	"github.com/Yoizen/dev-ai-workflow/ywai/internal/plugins"
+
 	"github.com/Yoizen/dev-ai-workflow/ywai/internal/versionfile"
 )
 
@@ -151,9 +151,9 @@ func applyManaged(o applyOpts) applyResult {
 	steps := stepCounter{total: countApplySteps(o)}
 
 	// ── reseed ────────────────────────────────────────────────────────────
-	steps.next("Re-seeding skills + agent profile cache")
+	steps.next("Re-seeding agent profile cache")
 	if o.Opts.DryRun {
-		fmt.Println("  Would re-seed ~/.ywai skills and agent profiles.")
+		fmt.Println("  Would re-seed agent profiles.")
 	} else {
 		reseedData()
 	}
@@ -169,14 +169,17 @@ func applyManaged(o applyOpts) applyResult {
 	installEcosystem(agents, o.Opts.DryRun, o.Opts)
 
 	// ── extra skills ──────────────────────────────────────────────────────
-	steps.next("Copying ywai extra skills")
-	copySkillsForAgents(agents, o.Opts.DryRun)
+	steps.next("Synchronizing TokenBank skills")
 	if o.Opts.DryRun {
-		fmt.Println("  Would install /learn-ywai + skill slash commands")
-	} else if err := plugins.InstallLearnYwaiCommand(plugins.DefaultLearnYwaiCommandDirs()...); err != nil {
-		fmt.Printf("  Warning: failed to install /learn-ywai: %v\n", err)
-	} else if err := plugins.InstallSkillCommands("workflow-retro", plugins.DefaultLearnYwaiCommandDirs()...); err != nil {
-		fmt.Printf("  Warning: failed to install /workflow-retro: %v\n", err)
+		fmt.Println("  Would sync required and selected optional skills from TokenBank.")
+	} else if cfg, err := config.LoadConfig(); err != nil {
+		r.warnf("skills: %v", err)
+	} else if cfg.TokenBankAPIKey != "" && cfg.TokenBankURL != "" {
+		if err := syncTokenBankSkills(cfg, agents); err != nil {
+			fmt.Printf("  Warning: skills: %v\n", err)
+		}
+	} else {
+		fmt.Println("  No TokenBank credentials; leaving installed skills unchanged.")
 	}
 
 	// ── profiles ──────────────────────────────────────────────────────────
@@ -189,6 +192,9 @@ func applyManaged(o applyOpts) applyResult {
 
 	// ── MCP + CLIs ────────────────────────────────────────────────────────
 	steps.next("Installing MCP + companion CLIs")
+	if cfg, err := config.LoadConfig(); err == nil {
+		refreshBuiltinMCPPolicy(cfg, o.Opts.DryRun)
+	}
 	installPluginsForAgents(agents, o.Opts.DryRun)
 	if cfg, err := config.LoadConfig(); err == nil {
 		syncTokenBankMCPs(cfg, agents, o.Opts.DryRun)

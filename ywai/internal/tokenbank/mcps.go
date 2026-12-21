@@ -19,9 +19,27 @@ type InternalMCP struct {
 	// Install is "required" or "optional"; anything else (or missing, from
 	// an older TokenBank) counts as required.
 	Install string `json:"install"`
+	// Command is the argv of a local server (Type "local"); URL is empty then.
+	Command []string `json:"command,omitempty"`
+	// Env lists credentials the user must provide; only names travel, the
+	// values stay in the agent config on the user's machine.
+	Env []MCPEnv `json:"env,omitempty"`
+	// ClientAuth: a remote server whose OAuth sign-in the agent runs itself.
+	ClientAuth bool `json:"client_auth,omitempty"`
+}
+
+// MCPEnv is one credential a TokenBank-served server needs.
+type MCPEnv struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Required    bool   `json:"required"`
+	Secret      bool   `json:"secret"`
 }
 
 // Optional reports whether the user must opt in to this server.
+// Builtin reports a policy-only row for a server ywai ships itself.
+func (m InternalMCP) Builtin() bool { return m.Type == "builtin" }
+
 func (m InternalMCP) Optional() bool { return m.Install == "optional" }
 
 // FetchMCPs lists the internal MCP servers from GET /api/setup/mcps. Any

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -36,35 +37,6 @@ var rootCmd = &cobra.Command{
 
 		repo := config.RepoRoot()
 		isRealRepo := config.IsOurRepoByPath(repo) && repo != config.DataDir()
-
-		// Seed skills data if skills dir is empty
-		if !config.IsDirPopulated(config.DataSkillsDir()) {
-			if isRealRepo {
-				if err := config.SeedSkillsFrom(repo); err != nil {
-					fmt.Printf("Warning: failed to seed skills from repo: %v\n", err)
-				}
-				if len(config.AvailableSkills()) == 0 {
-					if err := config.SeedSkillsFromEmbedded(); err != nil {
-						fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
-					}
-				}
-			} else {
-				if err := config.SeedSkillsFromEmbedded(); err != nil {
-					fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
-				}
-			}
-
-			if len(config.AvailableSkills()) == 0 && cmd.Name() != "update" {
-				fmt.Fprintln(os.Stderr, "")
-				fmt.Fprintln(os.Stderr, "Error: no skills available after seeding.")
-				fmt.Fprintln(os.Stderr, "This usually means the binary was not built with embedded data.")
-				fmt.Fprintln(os.Stderr, "")
-				fmt.Fprintln(os.Stderr, "Fix: reinstall ywai from the release installer:")
-				fmt.Fprintln(os.Stderr, "  curl -fsSL https://github.com/YoizenSA/dev-ai-workflow/releases/latest/download/install.sh | bash")
-				fmt.Fprintln(os.Stderr, "Or, from a source checkout:")
-				fmt.Fprintln(os.Stderr, "  cd ywai && bash scripts/prepare-embedded.sh && go install -tags embedded ./cmd/ywai")
-			}
-		}
 
 		// Seed agent profiles if agents dir is empty
 		if !config.IsDirPopulated(config.DataAgentsDir()) {
@@ -202,73 +174,26 @@ func summarizeAgents(dryRun bool, what string, names []string) {
 	fmt.Printf("  %s %s for %d agents: %s\n", verb, what, len(names), strings.Join(names, ", "))
 }
 
-func copySkillsForAgents(agents []agent.Agent, dryRun bool) {
-	var done []string
-	// opencode and claude-code share one canonical dir: OpenCode reads
-	// ~/.agents/skills natively, Claude Code through per-skill compat links.
-	// Every other host keeps its own per-host copy, untouched.
-	var canonical []string
-	var others []agent.Agent
+func syncTokenBankSkills(cfg *config.UserConfig, agents []agent.Agent) error {
+	var roots []string
+	var claude string
 	for _, a := range agents {
 		switch a.Name {
 		case "opencode", "claude-code":
-			canonical = append(canonical, a.Name)
-		default:
-			others = append(others, a)
-		}
-	}
-	if len(canonical) > 0 {
-		dir := config.AgentsSkillsDir()
-		if dryRun {
-			fmt.Printf("  Would install ywai extra skills → %s (for %s)\n", dir, strings.Join(canonical, ", "))
-			done = append(done, canonical...)
-		} else {
-			if err := skills.CopyTo(dir); err != nil {
-				fmt.Printf("  Warning: failed to copy extra skills to %s: %v\n", dir, err)
-			} else {
-				done = append(done, canonical...)
+			roots = append(roots, config.AgentsSkillsDir())
+			if a.Name == "claude-code" {
+				claude = config.ClaudeSkillsDir()
 			}
-			cleanLegacySkillDuplicates(dir)
-			ensureClaudeCompatLinks(dir)
+		default:
+			roots = append(roots, a.SkillsDir)
 		}
 	}
-	for _, a := range others {
-		if dryRun {
-			done = append(done, a.Name)
-			continue
-		}
-		if err := skills.CopyTo(a.SkillsDir); err != nil {
-			fmt.Printf("  Warning: [%s] failed to copy extra skills: %v\n", a.Name, err)
-			continue
-		}
-		done = append(done, a.Name)
+	linked, err := skills.SyncTokenBank(cfg.TokenBankURL, cfg.TokenBankAPIKey, cfg.TokenBankSkillsOptIn, roots, claude)
+	ids := make([]string, 0, len(agents))
+	for _, a := range agents {
+		ids = append(ids, a.Name)
 	}
-	summarizeAgents(dryRun, "ywai extra skills", done)
-}
-
-// cleanLegacySkillDuplicates drops the pre-canonical per-host copies ywai
-// used to write: one physical copy in ~/.agents/skills replaced them.
-func cleanLegacySkillDuplicates(canonical string) {
-	legacy := []string{
-		filepath.Join(config.OpenCodeUserConfigDir(), "skills"),
-		config.ClaudeSkillsDir(),
-	}
-	if removed := skills.RemoveLegacyDuplicates(canonical, legacy); len(removed) > 0 {
-		fmt.Printf("  Removed %d legacy duplicate skill(s); canonical is %s\n", len(removed), canonical)
-	}
-}
-
-// ensureClaudeCompatLinks keeps one link per canonical skill in
-// ~/.claude/skills, the only location Claude Code guarantees.
-func ensureClaudeCompatLinks(canonical string) {
-	created, err := skills.EnsureClaudeCompatLinks(canonical, config.ClaudeSkillsDir())
-	if err != nil {
-		fmt.Printf("  Warning: Claude compat links: %v\n", err)
-		return
-	}
-	if created > 0 {
-		fmt.Printf("  Linked %d skill(s) for Claude Code\n", created)
-	}
+	return errors.Join(err, skills.InstallSkillsSh(linked, ids))
 }
 
 // installAgentProfiles installs the agent profiles ywai ships — reviewer only
@@ -438,7 +363,7 @@ func selfUpdateViaGo() {
 }
 
 func reseedData() {
-	os.RemoveAll(config.DataSkillsDir())
+
 	os.RemoveAll(config.DataAgentsDir())
 
 	if err := config.EnsureDataDir(); err != nil {
@@ -448,27 +373,6 @@ func reseedData() {
 
 	repo := config.RepoRoot()
 	isRealRepo := config.IsOurRepoByPath(repo) && repo != config.DataDir()
-
-	// Reseed skills
-	if isRealRepo {
-		if err := config.SeedSkillsFrom(repo); err != nil {
-			fmt.Printf("  Warning: seed skills from repo failed: %v\n", err)
-		} else if len(config.AvailableSkills()) > 0 {
-			fmt.Println("  Skills re-seeded from repo.")
-		} else {
-			fmt.Println("  Repo seed had no skills, falling back to embedded...")
-			if err := config.SeedSkillsFromEmbedded(); err != nil {
-				fmt.Printf("  Warning: seed skills from embedded failed: %v\n", err)
-			}
-		}
-	} else {
-		if err := config.SeedSkillsFromEmbedded(); err != nil {
-			fmt.Printf("  Warning: seed skills from embedded failed: %v\n", err)
-			fmt.Println("  The updated binary will seed data on next run.")
-		} else {
-			fmt.Println("  Skills re-seeded from embedded.")
-		}
-	}
 
 	// Reseed agent profiles
 	seededAgents := false

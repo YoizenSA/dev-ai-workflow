@@ -20,9 +20,9 @@ test('basic test', async ({ page }) => {
 test.describe('User authentication', () => {
   test('should login successfully', async ({ page }) => {
     await page.goto('/login');
-    await page.fill('[name="username"]', 'testuser');
-    await page.fill('[name="password"]', 'password123');
-    await page.click('button[type="submit"]');
+    await page.getByLabel('Username').fill(process.env.E2E_USER!);
+    await page.getByLabel('Password').fill(process.env.E2E_PASSWORD!);
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page).toHaveURL('/dashboard');
     await expect(page.locator('.welcome-message')).toContainText('Welcome');
@@ -49,7 +49,7 @@ test.describe('Dashboard tests', () => {
   test.beforeEach(async ({ page }) => {
     // Run before each test
     await page.goto('/dashboard');
-    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   });
 
   test.afterEach(async ({ page }) => {

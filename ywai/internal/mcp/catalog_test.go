@@ -73,7 +73,7 @@ var _ = CatalogEntry{}
 // TestCatalog_Len pins the size of the catalog. If a future addition
 // sneaks in without updating this test, it fails.
 func TestCatalog_Len(t *testing.T) {
-	const want = 14
+	const want = 3
 	got := len(Catalog())
 	if got != want {
 		t.Errorf("len(Catalog()) = %d, want %d", got, want)
@@ -83,22 +83,7 @@ func TestCatalog_Len(t *testing.T) {
 // TestCatalog_ContainsAllExpectedIDs pins that every known ID is present
 // and lookable via CatalogByID. Order is not pinned.
 func TestCatalog_ContainsAllExpectedIDs(t *testing.T) {
-	want := []string{
-		"context7",
-		"microsoft-learn",
-		"meta-devtools",
-		"chrome-devtools",
-		"jam",
-		"playwright",
-		"github",
-		"postgres",
-		"engram",
-		"trail",
-		"brave-search",
-		"mysql",
-		"codemod",
-		"browse",
-	}
+	want := []string{"engram", "trail", "browse"}
 	if len(want) != len(Catalog()) {
 		t.Fatalf("want list len %d != Catalog() len %d — update both", len(want), len(Catalog()))
 	}
@@ -466,12 +451,13 @@ func TestCatalog_AllRequiredEnvHaveName(t *testing.T) {
 }
 
 func TestRemoteEntriesResolveButStayOutOfCatalog(t *testing.T) {
+	prev := RemoteEntries()
 	SetRemoteEntries([]CatalogEntry{{ID: "internal-x", Name: "X", Type: "remote", URL: "https://x.test/mcp", Source: "tokenbank"}})
-	defer SetRemoteEntries(nil)
+	defer SetRemoteEntries(prev)
 	if e, ok := CatalogByID("internal-x"); !ok || e.Source != "tokenbank" {
 		t.Fatalf("CatalogByID(internal-x) = %+v, %v", e, ok)
 	}
-	if len(Catalog()) != 14 {
+	if len(Catalog()) != 3 {
 		t.Fatalf("remote entries leaked into Catalog()")
 	}
 	if len(RemoteEntries()) != 1 {

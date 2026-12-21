@@ -75,92 +75,9 @@ type CatalogEntry struct {
 }
 
 // catalog is the package-private backing slice. Callers must not mutate it.
+// It holds only the servers ywai wires itself (engram, trail, browse); every
+// other server is served by TokenBank, which decides who gets it.
 var catalog = []CatalogEntry{
-	{
-		ID: "context7", Name: "Context7",
-		Description: "Up-to-date library documentation and code context",
-		Category:    "docs", Icon: "📚", Popular: true,
-		Type: "remote", URL: "https://mcp.context7.com/mcp",
-		Tools: []string{"get-library-docs", "resolve-library-id", "search"},
-		Docs:  "https://context7.com",
-	},
-	{
-		ID: "microsoft-learn", Name: "Microsoft Learn",
-		Description: "Microsoft official documentation, API refs, and code samples",
-		Category:    "docs", Icon: "📘", Popular: true,
-		Type: "remote", URL: "https://learn.microsoft.com/api/mcp",
-		Tools: []string{"microsoft_docs_search", "microsoft_docs_fetch", "microsoft_code_sample_search"},
-		Docs:  "https://learn.microsoft.com",
-	},
-	{
-		ID: "meta-devtools", Name: "Meta Developer Tools",
-		Description: "Manage Meta apps, webhooks, compliance, app status, and search developer docs",
-		Category:    "devtools", Icon: "🟦",
-		Type: "remote", URL: "https://mcp.facebook.com/devtools",
-		ClientAuth: true,
-		Tools:      []string{"devtools_discovery", "devtools_app_list", "devtools_app", "devtools_webhook_manage", "devtools_webhook_test", "devtools_api_changelog"},
-		Docs:       "https://developers.facebook.com/documentation/mcp/devtools-mcp",
-	},
-	{
-		ID: "chrome-devtools", Name: "Chrome DevTools",
-		Description: "Drive a real Chrome browser: navigate, click, screenshot, evaluate",
-		Category:    "testing", Icon: "🧪", Popular: true,
-		// Google's server, published unscoped. The scoped @anthropic-ai/ name
-		// this used to point at does not exist on npm, so every install of it
-		// produced a server that failed to spawn.
-		Type: "local", Command: []string{"npx", "-y", "chrome-devtools-mcp@latest"},
-		InstallCmd: "npx -y chrome-devtools-mcp@latest",
-		Tools:      []string{"navigate_page", "click", "fill_form", "wait_for", "take_snapshot", "take_screenshot", "evaluate_script", "list_console_messages", "list_network_requests"},
-		Docs:       "https://github.com/ChromeDevTools/chrome-devtools-mcp",
-	},
-	{
-		// Opt-in (Q5). It left the catalog on 2026-09-12 as a niche SaaS
-		// integration; it is back because setup offers it explicitly.
-		ID: "jam", Name: "Jam",
-		Description: "Capture browser bugs, console errors, and network requests",
-		Category:    "testing", Icon: "🐛",
-		Type: "remote", URL: "https://mcp.jam.dev/mcp",
-		Tools: []string{"get_bug", "list_bugs", "create_bug", "search_bugs"},
-		Docs:  "https://jam.dev",
-	},
-	{
-		ID: "playwright", Name: "Playwright",
-		Description: "Cross-browser end-to-end testing via Playwright",
-		Category:    "testing", Icon: "🎭", Popular: true,
-		Type: "local", Command: []string{"npx", "-y", "@playwright/mcp@latest"},
-		InstallCmd: "npx -y @playwright/mcp@latest",
-		Tools:      []string{"browser_navigate", "browser_snapshot", "browser_click", "browser_screenshot"},
-		Docs:       "https://github.com/microsoft/playwright-mcp",
-	},
-	{
-		ID: "github", Name: "GitHub",
-		Description: "Read and write GitHub repos, issues, and PRs",
-		Category:    "vcs", Icon: "🐙", Popular: true,
-		// GitHub's official remote server. The archived npm package
-		// @modelcontextprotocol/server-github this replaced is unmaintained;
-		// the remote is the supported path. Authentication is the standard
-		// MCP OAuth sign-in driven by the agent client, so Install skips the
-		// probe (the endpoint answers 401 until the user signs in).
-		Type: "remote", URL: "https://api.githubcopilot.com/mcp/",
-		ClientAuth: true,
-		Tools:      []string{"get_me", "list_issues", "create_issue", "create_pull_request", "search_repositories", "get_file_contents"},
-		Docs:       "https://github.com/github/github-mcp-server",
-	},
-	{
-		ID: "postgres", Name: "PostgreSQL",
-		Description: "Query and inspect PostgreSQL databases",
-		Category:    "database", Icon: "🐘",
-		Type: "local", Command: []string{"npx", "-y", "@modelcontextprotocol/server-postgres"},
-		InstallCmd: "npx -y @modelcontextprotocol/server-postgres",
-		RequiredEnv: []EnvSpec{{
-			Name:        "DATABASE_URL",
-			Description: "PostgreSQL connection string, e.g. postgres://user:pass@host:5432/db",
-			Required:    true,
-			Secret:      true,
-		}},
-		Tools: []string{"query", "list_tables", "describe_table", "list_schemas"},
-		Docs:  "https://github.com/modelcontextprotocol/servers",
-	},
 	{
 		ID: "engram", Name: "Engram",
 		Description: "Persistent memory for AI sessions: save, search, and recall past decisions",
@@ -189,77 +106,22 @@ var catalog = []CatalogEntry{
 		Tools:      []string{"execute", "status", "tabs"},
 		Docs:       "https://opencode.ai/product/browse",
 	},
-	{
-		ID: "brave-search", Name: "Brave Search",
-		Description: "Web search via Brave Search API",
-		Category:    "search", Icon: "🔍", Popular: true,
-		Type: "local", Command: []string{"npx", "-y", "@modelcontextprotocol/server-brave-search"},
-		InstallCmd: "npx -y @modelcontextprotocol/server-brave-search",
-		RequiredEnv: []EnvSpec{{
-			Name:        "BRAVE_API_KEY",
-			Description: "API key from https://brave.com/search/api/",
-			Required:    true,
-			Secret:      true,
-		}},
-		Tools: []string{"brave_web_search", "brave_local_search"},
-		Docs:  "https://github.com/modelcontextprotocol/servers/tree/main/src/brave-search",
-	},
-	{
-		ID: "mysql", Name: "MySQL",
-		Description: "Query MySQL databases (read-oriented MCP server)",
-		Category:    "database", Icon: "🐬", Popular: true,
-		Type: "local", Command: []string{"npx", "-y", "mcp-server-mysql@latest"},
-		InstallCmd: "npx -y mcp-server-mysql@latest",
-		RequiredEnv: []EnvSpec{
-			{
-				Name:        "MYSQL_HOST",
-				Description: "MySQL host (e.g. 127.0.0.1)",
-				Required:    true,
-				Secret:      false,
-			},
-			{
-				Name:        "MYSQL_PORT",
-				Description: "MySQL port (default 3306)",
-				Required:    false,
-				Secret:      false,
-			},
-			{
-				Name:        "MYSQL_USER",
-				Description: "MySQL username",
-				Required:    true,
-				Secret:      false,
-			},
-			{
-				Name:        "MYSQL_PASS",
-				Description: "MySQL password",
-				Required:    true,
-				Secret:      true,
-			},
-			{
-				Name:        "MYSQL_DB",
-				Description: "Database name",
-				Required:    true,
-				Secret:      false,
-			},
-		},
-		Tools: []string{"mysql_query", "list_tables", "describe_table"},
-		Docs:  "https://www.npmjs.com/package/mcp-server-mysql",
-	},
-	{
-		ID: "codemod", Name: "Codemod",
-		Description: "Large-scale code migrations and AST-based codemods via the Codemod CLI",
-		Category:    "devtools", Icon: "♻️",
-		DefaultDisabled: true,
-		Type:            "local", Command: []string{"npx", "-y", "codemod", "mcp"},
-		InstallCmd: "npm i -g codemod",
-		Tools:      []string{"codemod_run", "codemod_search", "codemod_status"},
-		Docs:       "https://docs.codemod.com",
-	},
 }
 
 // Catalog returns the canonical list of MCP servers ywai can install.
 // Order matches the catalog var.
 func Catalog() []CatalogEntry { return catalog }
+
+// IsBuiltin reports whether id is in the static catalog shipped with ywai
+// (as opposed to a server TokenBank serves).
+func IsBuiltin(id string) bool {
+	for _, e := range catalog {
+		if e.ID == id {
+			return true
+		}
+	}
+	return false
+}
 
 // CatalogByID looks up a single catalog entry by its ID. The second
 // return is true when the ID is known, false otherwise (in which case

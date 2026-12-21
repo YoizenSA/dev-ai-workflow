@@ -205,7 +205,6 @@ ywai/
 │   ├── workflows/        # Workflow Studio: model, store, validator, exporter
 │   └── config/           # Paths, constants
 ├── skills/               # Extra skills not in gentle-ai
-│   ├── angular/
 │   ├── biome/
 │   ├── devops/
 │   ├── dotnet/
@@ -256,15 +255,13 @@ A visual multi-agent workflow editor that designs workflows on a React Flow canv
 
 | Skill | Domain |
 |:---|:---|
-| `angular` / `yz-ui` | Frontend: Angular, Yoizen design system |
-| `tdd` / `testing-expert` / `playwright-e2e-testing` | Testing: TDD loop, test quality, E2E and anti-flaky waits |
+| `yz-ui` | Frontend: Yoizen design system |
+| `tdd` / `playwright-e2e-testing` | Testing: TDD loop, E2E and anti-flaky waits |
 | `devops` / `docker` | Azure Pipelines, Helm, Kubernetes, Dockerfiles |
 | `git-commit` / `work-unit-commits` / `chained-pr` | Commits, work-unit slicing, chained PRs |
-| `typescript` | TypeScript strict patterns |
 | `ado` | Azure DevOps PRs and work items via the `ado` CLI |
 | `codebase-design` / `diagnosing-bugs` / `improve-codebase-architecture` | Module design, bug diagnosis, architecture review |
-| `adr-skill` / `cognitive-doc-design` / `writing-great-skills` | ADRs, readable docs, skill authoring |
-| `learn-ywai` | Operate and learn ywai |
+| `documentation-and-adrs` (skills.sh) / `cognitive-doc-design` / `writing-for-agents` (skills.sh) | ADRs, readable docs, skill authoring |
 
 Full list with triggers: `docs/src/content/docs/skills/reference.mdx`. Every skill dir needs a `.ywai-extra` marker or `ywai install` skips it and the cleanup pass deletes it.
 
