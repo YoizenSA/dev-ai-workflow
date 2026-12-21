@@ -687,3 +687,30 @@ func TestCleanRetiredSkillsRemovesHostLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestRetiredProfilesWithoutTypedContracts(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude", "agents", "core")
+	for _, role := range []string{"orchestrator", "planning"} {
+		body, _, ok := strings.Cut(retiredTemplate(t, role), "\n## Typed Contracts")
+		if !ok {
+			t.Fatal("missing contracts")
+		}
+		path := filepath.Join(dir, role+".md")
+		mustWrite(t, path, withFrontmatter(body))
+		mustWrite(t, path+".bak", body)
+		mustWrite(t, filepath.Join(home, ".config", "opencode", "agents", role+".md"), body+"custom")
+	}
+	opts := Options{Home: home, Repo: t.TempDir()}
+	Run(opts)
+	opts.Apply = true
+	Run(opts)
+	for _, role := range []string{"orchestrator", "planning"} {
+		path := filepath.Join(dir, role+".md")
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s not removed", role)
+		}
+		mustRead(t, path+".bak")
+		mustRead(t, filepath.Join(home, ".config", "opencode", "agents", role+".md"))
+	}
+}

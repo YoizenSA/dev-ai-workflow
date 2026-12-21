@@ -1,6 +1,7 @@
 package cleanup
 
 import (
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -137,6 +138,23 @@ func (c *collector) loadSidecars(home string) {
 	}
 }
 
+// Whole normalized bodies only: a prefix match would delete user edits.
+// dev and architect include the skills and shared sections rendered by
+// c1dbfae (fast-tools) and facb7b3 (Graft). planning and orchestrator
+// were also installed without the final Typed Contracts section.
+var legacyAgentDigests = map[string][]string{
+	"dev": {
+		"b7eac1d5ab68c93723e1a98e1231e52163c0b7efe93e878468603a7807583c42",
+		"9b835e424a74f65a588a6e17ad72ff636654f91d4117379ef27ff0d7f5416a1d",
+	},
+	"architect": {
+		"b114c87a6abe273126205eb820be407ee6a17f8e5f6ad284d9e1d8461c693d83",
+		"c8dca68d8d61fee00bf23a442d8cebe24ee4fe189e87669ac1c144f6ab9fe89b",
+	},
+	"planning":     {"1b54994ef1b8d19b2dd6b6a29a1a4c809b39a4c9cd2937094ea4605bf7207dba"},
+	"orchestrator": {"c5785fb44176817e018d81605135d1b33fdd1c5f010070a9251eb630c1778824"},
+}
+
 // ownsAgent reports whether an agent file is provably ywai's. reviewer is the
 // one profile ywai still ships, so it never is. A name with a retired template
 // is ywai's only while its body still matches that template, so user edits
@@ -146,8 +164,12 @@ func (c *collector) ownsAgent(dir, base, content string) bool {
 	if base == "" || base == "reviewer" {
 		return false
 	}
+	body := normalizeAgentBody(content)
+	if digests := legacyAgentDigests[base]; len(digests) > 0 && slices.Contains(digests, fmt.Sprintf("%x", sha256.Sum256([]byte(body)))) {
+		return true
+	}
 	if tpl, ok := retiredAgentTemplates()[base]; ok {
-		return normalizeAgentBody(content) == tpl
+		return body == tpl
 	}
 	return c.owned[filepath.Clean(dir)][base]
 }
