@@ -243,8 +243,15 @@ func managed(dir string) (receipt, bool) {
 		if !safeRoot(seed) || !hasYwaiExtraMarker(seed) {
 			return r, false
 		}
+		// Older ywai versions overwrote these copies on every update, so an
+		// untouched marker is proof enough even when the content lags the seed.
+		mine, e1 := os.ReadFile(filepath.Join(dir, extraSkillMarkerFile))
+		theirs, e2 := os.ReadFile(filepath.Join(seed, extraSkillMarkerFile))
+		if e1 != nil || e2 != nil || string(mine) != string(theirs) {
+			return r, false
+		}
 		r.ID = filepath.Base(dir)
-		r.Digest, err = treeDigest(seed)
+		r.Digest, err = treeDigest(dir)
 	} else if err == nil {
 		err = json.Unmarshal(data, &r)
 	}

@@ -136,6 +136,12 @@ func TestLegacySkillRequiresProof(t *testing.T) {
 	if _, ok := managed(dir); !ok {
 		t.Fatal("exact legacy copy not recognized")
 	}
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("older release"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := managed(dir); !ok {
+		t.Fatal("legacy copy from an older release not recognized")
+	}
 	if err := os.WriteFile(filepath.Join(dir, extraSkillMarkerFile), []byte("mine"), 0644); err != nil {
 		t.Fatal(err)
 	}

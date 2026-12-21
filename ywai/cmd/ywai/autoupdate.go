@@ -184,6 +184,12 @@ func runAutoUpdate(agentName string) int {
 		next.TokenBankMCPs = prev.TokenBankMCPs
 	}
 	if !needsApply(prev, version, mcps) {
+		// Skills sync on their own revisions; it only downloads what changed.
+		if cfg.TokenBankURL != "" && cfg.TokenBankAPIKey != "" {
+			if err := syncTokenBankSkills(cfg, detectAgentsForUI()); err != nil {
+				fmt.Printf("skills: %v\n", err)
+			}
+		}
 		fmt.Printf("up to date (%s)\n", version)
 		saveAutoUpdateState(next)
 		return 0
@@ -368,18 +374,20 @@ func applyScheduler(cfg *config.UserConfig, dryRun bool) {
 	syncScheduler(home, runtime.GOOS, exe, cfg, dryRun)
 }
 
-// tokenBankMCPKeys is the served list as sorted "id:mode" keys, so a change
-// of install mode also triggers a re-apply.
+// tokenBankMCPKeys fingerprints every served row (remote, local and builtin
+// policy), so any change TokenBank makes to the list triggers a re-apply.
 func tokenBankMCPKeys(served []tokenbank.InternalMCP) []string {
 	keys := []string{}
 	for _, m := range served {
-		if m.ID != "" && m.URL != "" {
-			mode := "required"
-			if m.Optional() {
-				mode = "optional"
-			}
-			keys = append(keys, m.ID+":"+mode)
+		if m.ID == "" {
+			continue
 		}
+		env := make([]string, 0, len(m.Env))
+		for _, e := range m.Env {
+			env = append(env, e.Name)
+		}
+		keys = append(keys, strings.Join([]string{m.ID, m.Type, m.Install, m.URL,
+			strings.Join(m.Command, " "), strings.Join(env, ",")}, "|"))
 	}
 	slices.Sort(keys)
 	return keys
